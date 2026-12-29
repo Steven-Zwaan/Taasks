@@ -50,7 +50,7 @@ cp .env.example .env
 
 ### Daily Reminder
 
-A GitHub Actions schedule calls `/api/reminders/send` every 15 minutes, which sends the reminders that are due as push notifications. The setting stays hidden until this is configured:
+A GitHub Actions schedule calls `/api/reminders/send` every hour, which sends the reminders that are due as push notifications. The setting stays hidden until this is configured:
 
 1. Create the table in `drizzle/0002_push_subscriptions.sql`
 2. Generate keys with `npx web-push generate-vapid-keys` and set them as `NUXT_PUBLIC_VAPID_PUBLIC_KEY` and `NUXT_VAPID_PRIVATE_KEY`

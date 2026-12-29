@@ -98,14 +98,16 @@
               <p class="font-medium">Reminder Time</p>
               <p class="text-sm text-gray-500">It can arrive a little later</p>
             </div>
-            <input
+            <!-- Whole hours, because the server checks once per hour -->
+            <select
               :value="reminderTime"
-              type="time"
               aria-label="Reminder Time"
               :disabled="savingReminder"
-              class="text-red-500 font-medium bg-transparent"
+              class="text-red-500 font-medium bg-surface"
               @change="saveReminderTime"
-            />
+            >
+              <option v-for="hour in 24" :key="hour">{{ String(hour - 1).padStart(2, '0') }}:00</option>
+            </select>
           </div>
 
           <p v-if="reminderError" class="p-4 bg-red-50 text-sm text-red-800" role="alert">{{ reminderError }}</p>
@@ -236,9 +238,14 @@ onMounted(async () => {
   if (user.value?.id) {
     const settings = await db.settings.get(user.value.id)
     if (settings) {
-      reminderTime.value = settings.dailyReminderTime
+      // Earlier versions allowed any minute
+      const time = `${settings.dailyReminderTime.slice(0, 2)}:00`
+      reminderTime.value = time
       // The browser can end a subscription, and older versions only saved the setting
       notificationsEnabled.value = settings.dailyReminderEnabled && !!(await reminder.getSubscription())
+      if (notificationsEnabled.value && time !== settings.dailyReminderTime) {
+        await saveReminder(() => reminder.changeTime(time), true, time)
+      }
     }
   }
 })
@@ -271,11 +278,11 @@ function toggleNotifications() {
 }
 
 async function saveReminderTime(event: Event) {
-  const input = event.target as HTMLInputElement
-  const time = input.value
-  if (time) await saveReminder(() => reminder.changeTime(time), true, time)
-  // Back to the saved time if it was cleared or refused
-  input.value = reminderTime.value
+  const select = event.target as HTMLSelectElement
+  const time = select.value
+  await saveReminder(() => reminder.changeTime(time), true, time)
+  // Back to the saved time if it was refused
+  select.value = reminderTime.value
 }
 
 async function saveSettings() {

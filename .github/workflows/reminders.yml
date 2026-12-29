@@ -2,8 +2,9 @@ name: Daily reminders
 
 on:
   schedule:
-    # Not on the hour, GitHub is busiest and slowest then. More often keeps the database awake.
-    - cron: '7,22,37,52 * * * *'
+    # Reminders are on the hour. GitHub often starts late, so start early and wait below.
+    # Waiting is free in a public repository, in a private one it uses up the free minutes.
+    - cron: '45 * * * *'
   workflow_dispatch:
 
 permissions: {}
@@ -13,7 +14,7 @@ concurrency: reminders
 jobs:
   send:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
       - name: Send the reminders that are due
         env:
@@ -22,6 +23,10 @@ jobs:
           if [ -z "$CRON_SECRET" ]; then
             echo "The CRON_SECRET secret is not set yet, nothing to do."
             exit 0
+          fi
+          left=$((3600 - $(date +%s) % 3600))
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$left" -le 1200 ]; then
+            sleep $((left + 2))
           fi
           curl --fail-with-body --silent --show-error --max-time 60 --retry 2 \
             -X POST -H "Authorization: Bearer $CRON_SECRET" \
