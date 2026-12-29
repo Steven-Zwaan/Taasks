@@ -14,31 +14,36 @@
 
     <!-- PWA Install Prompt -->
     <PwaInstallPrompt />
-
-    <!-- PWA Update Prompt -->
-    <PwaUpdatePrompt />
   </div>
 </template>
 
 <script setup lang="ts">
+import { today } from '~/utils/db'
+
 // Process rollover on layout mount
 const { doRollover } = useTodos()
-const { initialize } = useOfflineSync()
+const { initialize, syncImmediate } = useOfflineSync()
 const { isAuthenticated } = useAuth()
 const { isSelecting } = useSelection()
 
 onMounted(async () => {
   if (isAuthenticated.value) {
-    // Process rollovers and initialize sync in parallel
-    await Promise.all([doRollover(), initialize()])
+    // Sync first, or todos finished on another device would roll over
+    await initialize()
+    if (await doRollover()) syncImmediate()
   }
 })
 
-// Re-process on visibility change (app comes to foreground)
+// An installed app stays open for days: start over on a new day, but never while typing
+const openedOn = today()
 if (import.meta.client) {
-  document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState === 'visible' && isAuthenticated.value) {
-      await doRollover()
+  document.addEventListener('visibilitychange', () => {
+    if (
+      document.visibilityState === 'visible'
+      && today() !== openedOn
+      && document.activeElement?.tagName !== 'INPUT'
+    ) {
+      window.location.reload()
     }
   })
 }

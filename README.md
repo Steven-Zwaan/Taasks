@@ -127,7 +127,7 @@ interface Todo {
 ## Sync Strategy
 
 - **Optimistic Updates**: Changes are applied locally immediately
-- **Sync Queue**: Pending changes are queued for background sync
+- **Pending changes**: Each todo keeps a sync status until the server has accepted it
 - **Last-Write-Wins**: Conflict resolution based on version numbers
 - **Idempotent APIs**: All endpoints support retry without side effects
 
@@ -135,6 +135,7 @@ interface Todo {
 
 - Push notifications require iOS 16.4+ and home screen installation
 - Splash screens need to be generated for each device size
+- Reinstall the app from the home screen menu to pick up a new icon
 - `apple-touch-icon` is required alongside manifest icons
 - No background sync - triggers on app focus only
 

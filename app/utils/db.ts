@@ -1,12 +1,11 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Todo, SyncOperation, AppSettings } from '#shared/types'
+import type { Todo, AppSettings } from '#shared/types'
 
 /**
  * TodoDatabase - Dexie database for offline-first todo storage
  */
 class TodoDatabase extends Dexie {
   todos!: EntityTable<Todo, 'id'>
-  syncQueue!: EntityTable<SyncOperation, 'id'>
   settings!: EntityTable<AppSettings, 'userId'>
 
   constructor() {
@@ -19,6 +18,22 @@ class TodoDatabase extends Dexie {
       syncQueue: 'id, todoId, type, timestamp, retryCount',
       // User settings
       settings: 'userId',
+    })
+
+    // The sync status of each todo tells what still has to be sent, so the queue is gone.
+    // Rolled over todos were never sent and got a random id on each device: give them the
+    // shared id that rollover uses now, or they would show up twice.
+    this.version(2).stores({ syncQueue: null }).upgrade(async (tx) => {
+      const todos = tx.table<Todo, string>('todos')
+      const byId = new Map((await todos.toArray()).map(todo => [todo.id, todo]))
+      for (const todo of byId.values()) {
+        // Any edit raised the version and did get sent
+        if (!todo.rolloverFromId || !todo.dueDate || todo.version !== 1 || todo.syncStatus !== 'pending') continue
+        let root = todo.rolloverFromId
+        while (byId.get(root)?.rolloverFromId) root = byId.get(root)!.rolloverFromId!
+        await todos.delete(todo.id)
+        await todos.put({ ...todo, id: rolloverId(root, todo.dueDate), rolloverFromId: root })
+      }
     })
   }
 }
@@ -34,12 +49,19 @@ export function generateId(): string {
 }
 
 /**
+ * Id of a rolled over todo, the same on every device
+ */
+export function rolloverId(originalId: string, dueDate: string): string {
+  return `${originalId}_${dueDate}`
+}
+
+/**
  * List order: open todos by sortOrder, then completed ones with the latest at the very bottom
  */
 export function compareTodos(a: Todo, b: Todo): number {
   return (
     Number(a.completed) - Number(b.completed) ||
-    (a.completedAt ?? '').localeCompare(b.completedAt ?? '') ||
+    (a.completed ? (a.completedAt ?? '').localeCompare(b.completedAt ?? '') : 0) ||
     a.sortOrder - b.sortOrder
   )
 }
@@ -55,7 +77,8 @@ export function now(): string {
  * Get today's date as YYYY-MM-DD
  */
 export function today(): string {
-  return new Date().toISOString().split('T')[0]!
+  // Local date; the Swedish notation is YYYY-MM-DD
+  return new Date().toLocaleDateString('sv-SE')
 }
 
 /**

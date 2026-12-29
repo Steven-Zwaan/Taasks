@@ -98,18 +98,6 @@ export interface User {
 }
 
 /**
- * Sync operation for queue
- */
-export interface SyncOperation {
-    id: string;
-    type: "create" | "update" | "delete";
-    todoId: string;
-    data?: Partial<Todo>;
-    timestamp: string;
-    retryCount: number;
-}
-
-/**
  * App settings stored locally
  */
 export interface AppSettings {

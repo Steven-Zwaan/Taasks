@@ -9,6 +9,13 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
 
+  // Everything is behind a client-side login, so there is nothing to render on the server.
+  // The start page is stored as a file, which lets the service worker open the app offline.
+  ssr: false,
+  nitro: {
+    prerender: { routes: ['/'] },
+  },
+
   modules: [
     '@nuxtjs/tailwindcss',
     '@vite-pwa/nuxt',
@@ -55,16 +62,8 @@ export default defineNuxtConfig({
         { name: 'mobile-web-app-capable', content: 'yes' },
       ],
       link: [
+        { rel: 'manifest', href: '/manifest.webmanifest' },
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' },
-        // iOS Splash Screens
-        { rel: 'apple-touch-startup-image', href: '/splash/apple-splash-1170-2532.png', media: '(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)' },
-        { rel: 'apple-touch-startup-image', href: '/splash/apple-splash-1179-2556.png', media: '(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)' },
-        { rel: 'apple-touch-startup-image', href: '/splash/apple-splash-1290-2796.png', media: '(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)' },
-        { rel: 'apple-touch-startup-image', href: '/splash/apple-splash-1284-2778.png', media: '(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)' },
-        { rel: 'apple-touch-startup-image', href: '/splash/apple-splash-1242-2688.png', media: '(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3)' },
-        { rel: 'apple-touch-startup-image', href: '/splash/apple-splash-828-1792.png', media: '(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)' },
-        { rel: 'apple-touch-startup-image', href: '/splash/apple-splash-1125-2436.png', media: '(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)' },
-        { rel: 'apple-touch-startup-image', href: '/splash/apple-splash-750-1334.png', media: '(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)' },
       ],
     },
   },
@@ -83,19 +82,19 @@ export default defineNuxtConfig({
       start_url: '/',
       icons: [
         {
-          src: '/pwa-192x192.svg',
+          src: '/pwa-192x192.png',
           sizes: '192x192',
-          type: 'image/svg+xml',
+          type: 'image/png',
         },
         {
-          src: '/pwa-512x512.svg',
+          src: '/pwa-512x512.png',
           sizes: '512x512',
-          type: 'image/svg+xml',
+          type: 'image/png',
         },
         {
-          src: '/pwa-512x512.svg',
+          src: '/pwa-maskable-512x512.png',
           sizes: '512x512',
-          type: 'image/svg+xml',
+          type: 'image/png',
           purpose: 'maskable',
         },
       ],
@@ -105,135 +104,8 @@ export default defineNuxtConfig({
       navigateFallbackDenylist: [/^\/api\//],
       // Pre-cache all static assets including icons
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff,woff2,ttf,eot,webp,jpg,jpeg,gif}'],
-      // Runtime caching strategies
-      runtimeCaching: [
-        // Cache static assets with CacheFirst (icons, images, fonts)
-        {
-          urlPattern: /\.(?:png|svg|ico|jpg|jpeg|gif|webp|woff|woff2|ttf|eot)$/i,
-          handler: 'CacheFirst',
-          options: {
-            cacheName: 'static-assets',
-            expiration: {
-              maxEntries: 100,
-              maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
-            },
-            cacheableResponse: {
-              statuses: [0, 200],
-            },
-          },
-        },
-        // Cache favicon specifically
-        {
-          urlPattern: /favicon\.ico$/,
-          handler: 'CacheFirst',
-          options: {
-            cacheName: 'favicon-cache',
-            expiration: {
-              maxEntries: 1,
-              maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
-            },
-            cacheableResponse: {
-              statuses: [0, 200],
-            },
-          },
-        },
-        // Cache apple touch icons
-        {
-          urlPattern: /apple-touch-icon.*\.png$/,
-          handler: 'CacheFirst',
-          options: {
-            cacheName: 'apple-icons',
-            expiration: {
-              maxEntries: 10,
-              maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
-            },
-            cacheableResponse: {
-              statuses: [0, 200],
-            },
-          },
-        },
-        // Cache splash screens
-        {
-          urlPattern: /\/splash\/.*\.png$/,
-          handler: 'CacheFirst',
-          options: {
-            cacheName: 'splash-screens',
-            expiration: {
-              maxEntries: 20,
-              maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
-            },
-            cacheableResponse: {
-              statuses: [0, 200],
-            },
-          },
-        },
-        // Cache CSS/JS with StaleWhileRevalidate
-        {
-          urlPattern: /\.(?:js|css)$/i,
-          handler: 'StaleWhileRevalidate',
-          options: {
-            cacheName: 'static-resources',
-            expiration: {
-              maxEntries: 50,
-              maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
-            },
-            cacheableResponse: {
-              statuses: [0, 200],
-            },
-          },
-        },
-        // Auth0 - NetworkFirst with fallback
-        {
-          urlPattern: /^https:\/\/.*\.auth0\.com\/.*/i,
-          handler: 'NetworkFirst',
-          options: {
-            cacheName: 'auth0-cache',
-            expiration: {
-              maxEntries: 10,
-              maxAgeSeconds: 60 * 60 * 24, // 1 day
-            },
-            networkTimeoutSeconds: 10,
-            cacheableResponse: {
-              statuses: [0, 200],
-            },
-          },
-        },
-        // API - NetworkFirst with short timeout for offline
-        {
-          urlPattern: /\/api\/.*/i,
-          handler: 'NetworkFirst',
-          options: {
-            cacheName: 'api-cache',
-            expiration: {
-              maxEntries: 100,
-              maxAgeSeconds: 60 * 60 * 24 * 7, // 1 week
-            },
-            networkTimeoutSeconds: 5,
-            cacheableResponse: {
-              statuses: [0, 200],
-            },
-          },
-        },
-        // Google Fonts
-        {
-          urlPattern: /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\/.*/i,
-          handler: 'CacheFirst',
-          options: {
-            cacheName: 'google-fonts',
-            expiration: {
-              maxEntries: 30,
-              maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
-            },
-            cacheableResponse: {
-              statuses: [0, 200],
-            },
-          },
-        },
-      ],
-      // Ensure app shell works offline
+      importScripts: ['/sw-notifications.js'],
       cleanupOutdatedCaches: true,
-      skipWaiting: true,
-      clientsClaim: true,
     },
     client: {
       installPrompt: true,

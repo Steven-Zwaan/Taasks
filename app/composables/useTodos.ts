@@ -129,7 +129,6 @@ export function useTodos() {
         const todos = await db.transaction(
             "rw",
             db.todos,
-            db.syncQueue,
             async () => {
                 // Get max sort order for position
                 const existingTodos = await db.todos
@@ -171,18 +170,6 @@ export function useTodos() {
 
                 await db.todos.bulkAdd(newTodos);
 
-                // Queue for sync
-                await db.syncQueue.bulkAdd(
-                    newTodos.map((todo) => ({
-                        id: generateId(),
-                        type: "create" as const,
-                        todoId: todo.id,
-                        data: todo,
-                        timestamp,
-                        retryCount: 0,
-                    })),
-                );
-
                 return newTodos;
             },
         );
@@ -218,7 +205,6 @@ export function useTodos() {
         const todos = await db.transaction(
             "rw",
             db.todos,
-            db.syncQueue,
             async () => {
                 const result: Todo[] = [];
 
@@ -244,16 +230,6 @@ export function useTodos() {
                     }
 
                     await db.todos.update(existing.id, updates);
-
-                    // Queue for sync
-                    await db.syncQueue.add({
-                        id: generateId(),
-                        type: "update",
-                        todoId: existing.id,
-                        data: updates,
-                        timestamp,
-                        retryCount: 0,
-                    });
 
                     result.push({ ...existing, ...updates });
                 }
@@ -296,23 +272,12 @@ export function useTodos() {
     async function deleteTodos(ids: string[]): Promise<void> {
         const timestamp = now();
 
-        await db.transaction("rw", db.todos, db.syncQueue, async () => {
+        await db.transaction("rw", db.todos, async () => {
             // Soft delete - mark as deleted for sync
             await db.todos
                 .where("id")
                 .anyOf(ids)
                 .modify({ syncStatus: "deleted", updatedAt: timestamp });
-
-            // Queue for sync
-            await db.syncQueue.bulkAdd(
-                ids.map((todoId) => ({
-                    id: generateId(),
-                    type: "delete" as const,
-                    todoId,
-                    timestamp,
-                    retryCount: 0,
-                })),
-            );
         });
 
         // Trigger immediate sync
@@ -362,22 +327,13 @@ export function useTodos() {
     async function reorderTodos(ids: string[]): Promise<void> {
         const timestamp = now();
 
-        await db.transaction("rw", db.todos, db.syncQueue, async () => {
+        await db.transaction("rw", db.todos, async () => {
             for (let i = 0; i < ids.length; i++) {
                 const id = ids[i]!;
                 await db.todos.update(id, {
                     sortOrder: i,
                     updatedAt: timestamp,
                     syncStatus: "pending",
-                });
-
-                await db.syncQueue.add({
-                    id: generateId(),
-                    type: "update",
-                    todoId: id,
-                    data: { sortOrder: i },
-                    timestamp,
-                    retryCount: 0,
                 });
             }
         });
@@ -414,7 +370,6 @@ export function useTodos() {
      */
     async function clearLocalTodos(): Promise<void> {
         await db.todos.clear();
-        await db.syncQueue.clear();
     }
 
     return {

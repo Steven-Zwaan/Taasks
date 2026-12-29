@@ -1,5 +1,5 @@
 import type { Todo } from "#shared/types";
-import { db, generateId, now, today, getNextDay, isPastDate } from "~/utils/db";
+import { addDays, db, isPastDate, now, rolloverId, today } from "~/utils/db";
 
 let _rolledOverThisSession = false;
 
@@ -24,7 +24,7 @@ export async function processRollover(userId: string): Promise<number> {
                 todo.scope === "day" &&
                 !todo.completed &&
                 todo.dueDate !== undefined &&
-                isPastDate(todo.dueDate) &&
+                todo.dueDate < todayStr &&
                 todo.rolloverRule !== "none",
         )
         .toArray();
@@ -41,38 +41,42 @@ export async function processRollover(userId: string): Promise<number> {
                 break;
             case "next-week":
                 // Roll over to start of next week (Monday)
-                const currentDate = new Date(todayStr + "T00:00:00");
-                const dayOfWeek = currentDate.getDay();
+                const dayOfWeek = new Date(todayStr).getUTCDay();
                 const daysUntilMonday = dayOfWeek === 0 ? 1 : 8 - dayOfWeek;
-                currentDate.setDate(currentDate.getDate() + daysUntilMonday);
-                newDueDate = currentDate.toISOString().split("T")[0]!;
+                newDueDate = addDays(todayStr, daysUntilMonday);
                 break;
             default:
                 continue;
         }
 
         // Create a new todo as rollover (preserves history)
+        // Every device makes the same one: same id, and the old timestamp so that
+        // an edit made to it elsewhere wins
+        const originalId = todo.rolloverFromId ?? todo.id;
         const rolledOverTodo: Todo = {
             ...todo,
-            id: generateId(),
+            id: rolloverId(originalId, newDueDate),
             dueDate: newDueDate,
-            rolloverFromId: todo.id,
+            rolloverFromId: originalId,
             createdAt: now(),
-            updatedAt: now(),
             syncStatus: "pending",
             version: 1,
         };
 
-        // Mark original as completed (rolled over)
-        await db.todos.update(todo.id, {
-            completed: true,
-            completedAt: now(),
-            updatedAt: now(),
-            syncStatus: "pending",
-        });
+        await db.transaction("rw", db.todos, async () => {
+            // Mark original as completed (rolled over)
+            await db.todos.update(todo.id, {
+                completed: true,
+                completedAt: now(),
+                updatedAt: now(),
+                syncStatus: "pending",
+            });
 
-        // Add the rolled over todo
-        await db.todos.add(rolledOverTodo);
+            // Reopening the original must not overwrite the copy it already has
+            if (!(await db.todos.get(rolledOverTodo.id))) {
+                await db.todos.add(rolledOverTodo);
+            }
+        });
         rolledOverCount++;
     }
 

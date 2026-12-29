@@ -1,4 +1,4 @@
-import { eq, and, gt, inArray, sql } from "drizzle-orm";
+import { eq, and, gt, inArray, ne, sql } from "drizzle-orm";
 import type { Todo } from "#shared/types";
 import { db, todos as todosTable } from "../db";
 
@@ -32,7 +32,12 @@ export async function getTodosByUserId(userId: string): Promise<Todo[]> {
     const rows = await db
         .select()
         .from(todosTable)
-        .where(eq(todosTable.userId, userId))
+        .where(
+            and(
+                eq(todosTable.userId, userId),
+                ne(todosTable.syncStatus, "deleted"),
+            ),
+        )
         .orderBy(todosTable.sortOrder);
 
     return rows.map(toTodo);
@@ -62,6 +67,10 @@ export async function upsertTodo(
 
     // Timestamp-based conflict resolution: newest updatedAt wins
     if (existing) {
+        if (existing.userId !== todo.userId) {
+            throw createError({ statusCode: 403, statusMessage: "Forbidden" });
+        }
+
         const incomingTime = new Date(todo.updatedAt).getTime();
         const existingTime = new Date(existing.updatedAt).getTime();
 
@@ -108,6 +117,7 @@ export async function upsertTodo(
 
 /**
  * Delete a todo with timestamp check
+ * Keeps the row marked as deleted, so other devices learn about it on their next sync
  * Only deletes if the delete request is newer than the current DB record
  */
 export async function deleteTodo(
@@ -136,7 +146,13 @@ export async function deleteTodo(
         }
     }
 
-    await db.delete(todosTable).where(eq(todosTable.id, id));
+    await db
+        .update(todosTable)
+        .set({
+            syncStatus: "deleted",
+            updatedAt: deleteTimestamp ?? new Date().toISOString(),
+        })
+        .where(eq(todosTable.id, id));
     return true;
 }
 
@@ -171,6 +187,7 @@ export async function getTodosModifiedAfter(
 /**
  * Bulk upsert todos with timestamp-based conflict resolution
  * Fetches all existing records in one query, then uses ON CONFLICT upsert
+ * Deletes are written as rows marked as deleted, see deleteTodo
  */
 export async function bulkUpsertTodos(todosToUpsert: Todo[]): Promise<{
     updated: Todo[];
@@ -179,20 +196,22 @@ export async function bulkUpsertTodos(todosToUpsert: Todo[]): Promise<{
     if (todosToUpsert.length === 0) return { updated: [], conflicts: [] };
 
     // Fetch all existing records in one query instead of N individual SELECTs
-    const ids = todosToUpsert.map((t) => t.id);
+    // One row per id: a single INSERT can not touch the same row twice
+    const incoming = new Map(todosToUpsert.map((t) => [t.id, t]));
     const existingRows = await db
         .select()
         .from(todosTable)
-        .where(inArray(todosTable.id, ids));
+        .where(inArray(todosTable.id, [...incoming.keys()]));
     const existingMap = new Map(existingRows.map((r) => [r.id, r]));
 
     const updated: Todo[] = [];
     const conflicts: Todo[] = [];
     const toWrite: Todo[] = [];
 
-    for (const todo of todosToUpsert) {
+    for (const todo of incoming.values()) {
         const existing = existingMap.get(todo.id);
         if (existing) {
+            if (existing.userId !== todo.userId) continue;
             const incomingTime = new Date(todo.updatedAt).getTime();
             const existingTime = new Date(existing.updatedAt).getTime();
             if (existingTime > incomingTime) {
@@ -200,15 +219,19 @@ export async function bulkUpsertTodos(todosToUpsert: Todo[]): Promise<{
                 continue;
             }
         }
-        toWrite.push(todo);
-        updated.push({ ...todo, syncStatus: "synced" });
+        const saved: Todo = {
+            ...todo,
+            syncStatus: todo.syncStatus === "deleted" ? "deleted" : "synced",
+        };
+        toWrite.push(saved);
+        updated.push(saved);
     }
 
-    // Batch write all winning todos using ON CONFLICT upsert
-    for (const todo of toWrite) {
+    // Batch write all winning todos using ON CONFLICT upsert, within the parameter limit
+    for (let i = 0; i < toWrite.length; i += 1000) {
         await db
             .insert(todosTable)
-            .values({
+            .values(toWrite.slice(i, i + 1000).map((todo) => ({
                 id: todo.id,
                 title: todo.title,
                 completed: todo.completed,
@@ -221,10 +244,10 @@ export async function bulkUpsertTodos(todosToUpsert: Todo[]): Promise<{
                 userId: todo.userId,
                 createdAt: todo.createdAt,
                 updatedAt: todo.updatedAt,
-                syncStatus: "synced",
+                syncStatus: todo.syncStatus,
                 version: todo.version,
                 sortOrder: todo.sortOrder,
-            })
+            })))
             .onConflictDoUpdate({
                 target: todosTable.id,
                 set: {

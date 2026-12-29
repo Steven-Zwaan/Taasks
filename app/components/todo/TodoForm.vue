@@ -54,7 +54,7 @@
                 v-model="dueDate"
                 type="date"
                 class="input-ios"
-                :min="today"
+                required
               />
             </div>
 
@@ -129,7 +129,6 @@ const color = ref<TodoColor>('blue')
 const lastColor = useLastColor()
 const confirmingDelete = ref(false)
 
-const today = getToday()
 const colors: TodoColor[] = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'gray']
 
 // Reset form when opening
@@ -139,7 +138,7 @@ watch(() => props.isOpen, (isOpen) => {
     if (props.editingTodo) {
       title.value = props.editingTodo.title
       scope.value = props.editingTodo.scope
-      dueDate.value = props.editingTodo.dueDate ?? today
+      dueDate.value = props.editingTodo.dueDate ?? getToday()
       color.value = props.editingTodo.color
     }
     // Focus input after transition

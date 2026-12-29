@@ -67,6 +67,11 @@
             </div>
           </div>
 
+          <!-- iPhones only offer notifications to installed apps -->
+          <div v-if="!hasNotificationAPI" class="p-4 bg-yellow-50 text-sm text-yellow-800">
+            On iPhone, first add the app to your home screen (Share, then Add to Home Screen) and open it from there.
+          </div>
+
           <!-- Request Permission -->
           <button
             v-if="hasNotificationAPI && notificationPermission !== 'granted'"
@@ -82,30 +87,15 @@
             </svg>
           </button>
 
-          <!-- Test Notification (Browser API) -->
+          <!-- Test Notification -->
           <button
             @click="sendTestNotification"
             :disabled="notificationPermission !== 'granted'"
             class="w-full flex items-center justify-between p-4 text-left disabled:opacity-50"
           >
             <div>
-              <p class="text-red-500 font-medium">Test Notification (Browser)</p>
-              <p class="text-sm text-gray-500">Send a local notification using the Notification API</p>
-            </div>
-            <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
-            </svg>
-          </button>
-
-          <!-- Test Notification (Service Worker) -->
-          <button
-            @click="sendSWNotification"
-            :disabled="notificationPermission !== 'granted' || !swRegistered"
-            class="w-full flex items-center justify-between p-4 text-left disabled:opacity-50"
-          >
-            <div>
-              <p class="text-red-500 font-medium">Test Notification (Service Worker)</p>
-              <p class="text-sm text-gray-500">Send via Service Worker — works when app is in background</p>
+              <p class="text-red-500 font-medium">Test Notification</p>
+              <p class="text-sm text-gray-500">Sent by the service worker, the only way phones allow</p>
             </div>
             <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -165,7 +155,6 @@ const hasPushManager = ref(false)
 const notificationPermission = ref<NotificationPermission>('default')
 const isStandalone = ref(false)
 const swRegistered = ref(false)
-const swRegistration = ref<ServiceWorkerRegistration | null>(null)
 const lastResult = ref('')
 const lastResultSuccess = ref(false)
 
@@ -184,13 +173,7 @@ onMounted(async () => {
   // Check service worker registration
   if ('serviceWorker' in navigator) {
     try {
-      const registration = await navigator.serviceWorker.getRegistration()
-      if (registration) {
-        swRegistered.value = true
-        swRegistration.value = registration
-      } else {
-        swRegistered.value = false
-      }
+      swRegistered.value = !!(await navigator.serviceWorker.getRegistration())
     } catch {
       swRegistered.value = false
     }
@@ -219,60 +202,23 @@ async function requestPermission() {
   }
 }
 
-function sendTestNotification() {
-  if (notificationPermission.value !== 'granted') {
-    lastResult.value = 'Notification permission not granted.'
-    lastResultSuccess.value = false
-    return
-  }
-
+async function sendTestNotification() {
   try {
-    const notification = new Notification('Todo App Test', {
-      body: 'This is a test notification from the Browser Notification API. ' + new Date().toLocaleTimeString(),
-      icon: '/pwa-192x192.svg',
-      badge: '/pwa-192x192.svg',
+    // Looked up now: on a first visit the worker is still installing when this page opens
+    const registration = await navigator.serviceWorker.getRegistration()
+    if (!registration?.active) throw new Error('The service worker is not active yet. Reopen the app and try again.')
+
+    await registration.showNotification('Todo App Test', {
+      body: 'Notifications work on this device. ' + new Date().toLocaleTimeString(),
+      icon: '/pwa-192x192.png',
+      badge: '/badge-96x96.png',
       tag: 'test-notification',
     })
 
-    notification.onclick = () => {
-      window.focus()
-      notification.close()
-    }
-
-    lastResult.value = 'Browser notification sent successfully!'
+    lastResult.value = 'Notification sent. If you do not see it, check the notification settings of this device.'
     lastResultSuccess.value = true
   } catch (err: any) {
     lastResult.value = `Error sending notification: ${err.message}`
-    lastResultSuccess.value = false
-  }
-}
-
-async function sendSWNotification() {
-  if (notificationPermission.value !== 'granted') {
-    lastResult.value = 'Notification permission not granted.'
-    lastResultSuccess.value = false
-    return
-  }
-
-  if (!swRegistration.value) {
-    lastResult.value = 'Service worker not registered.'
-    lastResultSuccess.value = false
-    return
-  }
-
-  try {
-    await swRegistration.value.showNotification('Todo App Test (SW)', {
-      body: 'This notification was sent via the Service Worker. It works even when the app is in the background! ' + new Date().toLocaleTimeString(),
-      icon: '/pwa-192x192.svg',
-      badge: '/pwa-192x192.svg',
-      tag: 'test-sw-notification',
-      data: { url: '/admin' },
-    })
-
-    lastResult.value = 'Service Worker notification sent successfully! Try minimizing the app to test background delivery.'
-    lastResultSuccess.value = true
-  } catch (err: any) {
-    lastResult.value = `Error sending SW notification: ${err.message}`
     lastResultSuccess.value = false
   }
 }

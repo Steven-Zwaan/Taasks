@@ -1,5 +1,5 @@
-import type { Todo, SyncOperation, AppSettings } from "#shared/types";
-import { db, generateId, now } from "~/utils/db";
+import type { Todo } from "#shared/types";
+import { db } from "~/utils/db";
 
 type SyncState = "idle" | "syncing" | "offline" | "error" | "pending";
 
@@ -21,7 +21,7 @@ export function useOfflineSync() {
  * Uses timestamp-based conflict resolution - newest updatedAt wins
  */
 function createOfflineSync() {
-    const { getAccessToken, user } = useAuth();
+    const { getAccessToken, sessionExpired, user } = useAuth();
 
     // Reactive state
     const syncState = ref<SyncState>("idle");
@@ -54,6 +54,7 @@ function createOfflineSync() {
     let errorRetryInterval: ReturnType<typeof setInterval> | null = null;
     let syncInProgress = false;
     let pendingSyncRequest = false;
+    let pendingFullSync = false;
 
     // Initialize online status listeners and retry interval
     if (import.meta.client) {
@@ -91,15 +92,11 @@ function createOfflineSync() {
     }
 
     /**
-     * Throttled sync that prevents duplicate requests
+     * Full sync when the app comes back, without duplicate requests
      */
     function syncImmediateThrottled(): void {
-        if (syncInProgress) {
-            pendingSyncRequest = true;
-            return;
-        }
         showTemporaryNotification("syncing");
-        syncImmediate();
+        syncImmediate(true);
     }
 
     /**
@@ -113,10 +110,10 @@ function createOfflineSync() {
                 isOnline.value = true;
                 showTemporaryNotification("online");
                 stopOfflineRetry();
-                syncImmediate();
+                syncImmediate(true);
             } else {
                 console.log("Attempting sync while offline...");
-                await syncImmediate();
+                await syncImmediate(true);
             }
         }, OFFLINE_RETRY_INTERVAL);
     }
@@ -169,10 +166,20 @@ function createOfflineSync() {
     }
 
     /**
-     * Get pending sync operations count
+     * Todos that still have to be sent to the server
+     */
+    function unsentTodos() {
+        return db.todos
+            .where("syncStatus")
+            .anyOf("pending", "deleted")
+            .filter((todo) => todo.userId === user.value?.id);
+    }
+
+    /**
+     * Get pending changes count
      */
     async function updatePendingCount(): Promise<void> {
-        pendingCount.value = await db.syncQueue.count();
+        pendingCount.value = await unsentTodos().count();
 
         // Update sync state based on pending count
         if (
@@ -222,11 +229,14 @@ function createOfflineSync() {
     /**
      * Perform sync with server immediately (no debounce)
      * Uses timestamp-based conflict resolution - newest updatedAt wins
+     * A full sync compares everything: "changed since last sync" goes by the time of the
+     * edit, so it misses edits another device made offline before that and sent later
      */
-    async function syncImmediate(): Promise<boolean> {
+    async function syncImmediate(full = false): Promise<boolean> {
         // Prevent concurrent sync operations
         if (syncInProgress) {
             pendingSyncRequest = true;
+            pendingFullSync ||= full;
             return false;
         }
 
@@ -235,7 +245,11 @@ function createOfflineSync() {
         const token = await getAccessToken();
         if (!token || !user.value?.id) {
             syncInProgress = false;
-            syncState.value = isOnline.value ? "idle" : "offline";
+            if (sessionExpired.value) {
+                syncState.value = "error";
+            } else {
+                syncState.value = isOnline.value ? "idle" : "offline";
+            }
             return false;
         }
 
@@ -246,15 +260,7 @@ function createOfflineSync() {
         try {
             await loadLastSyncAt();
 
-            // Get local changes from sync queue
-            const pendingOperations = await db.syncQueue.toArray();
-
-            // Bulk-fetch all todos referenced by the queue in one call
-            const todoIds = pendingOperations.map((op) => op.todoId);
-            const localTodos = await db.todos.bulkGet(todoIds);
-            const localChanges: Todo[] = localTodos.filter(
-                (t): t is Todo => t !== undefined,
-            );
+            const localChanges = await unsentTodos().toArray();
 
             // Send sync request
             const response = await $fetch("/api/sync", {
@@ -263,7 +269,7 @@ function createOfflineSync() {
                     Authorization: `Bearer ${token}`,
                 },
                 body: {
-                    lastSyncAt: lastSyncAt.value,
+                    lastSyncAt: full ? undefined : lastSyncAt.value,
                     changes: localChanges,
                 },
             });
@@ -281,52 +287,57 @@ function createOfflineSync() {
             };
 
             // Merge changes into local DB using timestamp comparison
-            await db.transaction("rw", db.todos, db.syncQueue, async () => {
-                // Bulk-fetch all local versions of server changes in one call
-                const serverIds = serverChanges.map((t) => t.id);
-                const existingLocals = await db.todos.bulkGet(serverIds);
-                const localMap = new Map<string, Todo>();
-                existingLocals.forEach((t, i) => {
-                    if (t) localMap.set(serverIds[i]!, t);
-                });
-
-                // Process server changes (todos modified on server)
-                for (const serverTodo of serverChanges) {
-                    const localTodo = localMap.get(serverTodo.id);
-
-                    if (!localTodo) {
-                        // New todo from server
-                        await db.todos.add(serverTodo);
-                    } else {
-                        // Timestamp-based resolution: newest updatedAt wins
-                        const serverTime = new Date(
-                            serverTodo.updatedAt,
-                        ).getTime();
-                        const localTime = new Date(
-                            localTodo.updatedAt,
-                        ).getTime();
-
-                        if (serverTime > localTime) {
-                            await db.todos.update(serverTodo.id, serverTodo);
-                        }
-                    }
-                }
-
-                // Process conflicts - server had newer data, update local
-                for (const serverTodo of conflicts) {
-                    await db.todos.update(serverTodo.id, serverTodo);
-                }
-
-                // Bulk-clear processed sync queue items
-                const queueIds = pendingOperations.map((op) => op.id);
-                await db.syncQueue.bulkDelete(queueIds);
-
-                // Clean up the deletes that were sent; later ones still have to reach the server
-                await db.todos.bulkDelete(
-                    localChanges
-                        .filter((todo) => todo.syncStatus === "deleted")
-                        .map((todo) => todo.id),
+            await db.transaction("rw", db.todos, async () => {
+                // Settle what was sent, unless it was changed again meanwhile
+                const sentAt = new Map(
+                    localChanges.map((todo) => [todo.id, todo.updatedAt]),
                 );
+                await db.todos
+                    .where("id")
+                    .anyOf([...sentAt.keys()])
+                    .modify((todo, ref) => {
+                        if (todo.updatedAt !== sentAt.get(todo.id)) return;
+                        if (todo.syncStatus === "deleted") {
+                            delete (ref as { value?: Todo }).value;
+                        } else {
+                            todo.syncStatus = "synced";
+                        }
+                    });
+
+                // Take over whatever is not older than the local version
+                const incoming = [...serverChanges, ...conflicts];
+                const locals = await db.todos.bulkGet(
+                    incoming.map((todo) => todo.id),
+                );
+                const accepted = incoming.filter((todo, i) => {
+                    const local = locals[i];
+                    return (
+                        !local ||
+                        new Date(todo.updatedAt) >= new Date(local.updatedAt)
+                    );
+                });
+                const isDeleted = (todo: Todo) => todo.syncStatus === "deleted";
+                await db.todos.bulkPut(accepted.filter((t) => !isDeleted(t)));
+                await db.todos.bulkDelete(
+                    accepted.filter(isDeleted).map((todo) => todo.id),
+                );
+
+                // A full sync also shows what the server no longer has
+                if (full) {
+                    const known = new Set([
+                        ...sentAt.keys(),
+                        ...serverChanges.map((todo) => todo.id),
+                    ]);
+                    await db.todos
+                        .where("syncStatus")
+                        .equals("synced")
+                        .filter(
+                            (todo) =>
+                                todo.userId === user.value?.id &&
+                                !known.has(todo.id),
+                        )
+                        .delete();
+                }
             });
 
             // Save sync timestamp
@@ -352,9 +363,11 @@ function createOfflineSync() {
 
             // Process any pending sync request that came in during sync
             if (pendingSyncRequest) {
+                const nextFull = pendingFullSync;
                 pendingSyncRequest = false;
+                pendingFullSync = false;
                 // Use setTimeout to prevent stack overflow
-                setTimeout(() => syncImmediate(), 100);
+                setTimeout(() => syncImmediate(nextFull), 100);
             }
 
             return true;
@@ -384,7 +397,7 @@ function createOfflineSync() {
                 syncState.value = "error";
                 lastErrorTime.value = Date.now();
 
-                // Unsent changes stay queued until the server accepts them
+                // Unsent changes stay pending until the server accepts them
                 startErrorRetry();
             }
 
@@ -440,120 +453,6 @@ function createOfflineSync() {
     }
 
     /**
-     * Force full sync (merge server todos with local)
-     * Uses merge instead of delete-and-replace to prevent data loss across devices
-     */
-    async function fullSync(): Promise<boolean> {
-        const token = await getAccessToken();
-        if (!token || !user.value?.id) return false;
-
-        syncState.value = "syncing";
-        lastSyncTime.value = Date.now();
-        showTemporaryNotification("syncing");
-
-        try {
-            // Fetch all todos from server
-            const response = await $fetch("/api/todos", {
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                },
-            });
-
-            const { todos, timestamp } = response as {
-                todos: Todo[];
-                timestamp: string;
-            };
-
-            await db.transaction("rw", db.todos, db.syncQueue, async () => {
-                const serverMap = new Map(todos.map((t) => [t.id, t]));
-
-                // Get all local todos for this user
-                const localTodos = await db.todos
-                    .where("userId")
-                    .equals(user.value!.id)
-                    .toArray();
-
-                // Merge: for each local todo, keep whichever version is newer
-                for (const local of localTodos) {
-                    const server = serverMap.get(local.id);
-                    if (server) {
-                        const serverTime = new Date(server.updatedAt).getTime();
-                        const localTime = new Date(local.updatedAt).getTime();
-                        if (serverTime > localTime) {
-                            await db.todos.update(local.id, server);
-                        }
-                        // If local is newer, keep it — will sync up on next incremental sync
-                        serverMap.delete(local.id);
-                    }
-                    // Not on server and was already synced = deleted on another device
-                    else if (local.syncStatus === "synced") {
-                        await db.todos.delete(local.id);
-                    }
-                    // Not on server but pending sync = local-only, keep it
-                }
-
-                // Add todos that exist on server but not locally
-                const newFromServer = [...serverMap.values()];
-                if (newFromServer.length > 0) {
-                    await db.todos.bulkAdd(newFromServer);
-                }
-            });
-
-            // Don't clear sync queue — pending local changes still need to be pushed
-            await saveLastSyncAt(timestamp);
-            await updatePendingCount();
-
-            isOnline.value = true;
-            stopOfflineRetry();
-            stopErrorRetry();
-            syncState.value = pendingCount.value > 0 ? "pending" : "idle";
-            syncErrorMessage.value = null;
-            return true;
-        } catch (error) {
-            console.error("Full sync failed:", error);
-            syncState.value = "error";
-
-            // Show error only once per session
-            if (!hasShownErrorThisSession.value) {
-                hasShownErrorThisSession.value = true;
-                syncErrorMessage.value = getErrorMessage(error);
-                showTemporaryNotification("error");
-            }
-
-            startErrorRetry();
-            return false;
-        }
-    }
-
-    /**
-     * Queue a sync operation - called from useTodos after each action
-     */
-    async function queueOperation(
-        type: SyncOperation["type"],
-        todoId: string,
-        data?: Partial<Todo>,
-    ): Promise<void> {
-        // Always add to queue first
-        await db.syncQueue.add({
-            id: generateId(),
-            type,
-            todoId,
-            data,
-            timestamp: now(),
-            retryCount: 0,
-        });
-
-        await updatePendingCount();
-
-        // Sync immediately if online (use throttled to prevent too many requests)
-        if (isOnline.value) {
-            syncImmediateThrottled();
-        }
-        // If offline, the queue will be processed when we come back online
-        // or by the retry interval
-    }
-
-    /**
      * Initialize sync on startup
      */
     async function initialize(): Promise<void> {
@@ -561,7 +460,7 @@ function createOfflineSync() {
         await updatePendingCount();
 
         // Always try to sync on startup
-        await syncImmediate();
+        await syncImmediate(true);
 
         // If we're offline, start the retry interval
         if (!isOnline.value) {
@@ -583,8 +482,7 @@ function createOfflineSync() {
         // Actions
         sync,
         syncImmediate,
-        fullSync,
-        queueOperation,
+        updatePendingCount,
         initialize,
         dismissError,
     };

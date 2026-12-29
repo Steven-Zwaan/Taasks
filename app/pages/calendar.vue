@@ -16,7 +16,7 @@
             Now
           </button>
           <SelectButton />
-          <button @click="showSearch = !showSearch" class="p-2 rounded-full hover:bg-gray-100">
+          <button @click="showSearch = !showSearch; searchQuery = ''" class="p-2 rounded-full hover:bg-gray-100">
             <svg class="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
@@ -207,7 +207,7 @@ function subscribe() {
     const todos = await db.todos
       .where('[userId+dueDate]')
       .between([uid, start], [uid, end], true, true)
-      .filter(todo => todo.syncStatus !== 'deleted')
+      .filter(todo => todo.syncStatus !== 'deleted' && todo.scope === 'day')
       .toArray()
 
     const grouped = new Map<string, Todo[]>()

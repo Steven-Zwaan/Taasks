@@ -1,8 +1,8 @@
 <template>
-  <NuxtPwaManifest />
   <NuxtLayout>
     <NuxtPage />
   </NuxtLayout>
+  <PwaUpdatePrompt />
 </template>
 
 <script setup lang="ts">

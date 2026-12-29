@@ -19,27 +19,15 @@ export default defineEventHandler(async (event) => {
 
     const { lastSyncAt, changes = [] } = body;
 
-    // Separate regular changes from deletes
-    const deletions = changes.filter((todo) => todo.syncStatus === "deleted");
-    const upserts = changes.filter((todo) => todo.syncStatus !== "deleted");
+    // Taken before reading, so changes made meanwhile are included next time
+    const timestamp = new Date().toISOString();
 
-    // Process upserts with timestamp-based conflict resolution
-    const upsertResults = await bulkUpsertTodos(
-        upserts.filter((todo) => todo.userId === user.sub),
+    const results = await bulkUpsertTodos(
+        changes.filter((todo) => todo.userId === user.sub),
     );
 
-    // Process deletions
-    for (const todo of deletions) {
-        if (todo.userId === user.sub) {
-            await deleteTodo(todo.id, user.sub, todo.updatedAt);
-        }
-    }
-
     // Get server changes since last sync, excluding IDs just processed from this client
-    const processedIds = [
-        ...upsertResults.updated.map((t) => t.id),
-        ...deletions.map((t) => t.id),
-    ];
+    const processedIds = results.updated.map((t) => t.id);
 
     const serverChanges = await getTodosModifiedAfter(
         user.sub,
@@ -47,12 +35,10 @@ export default defineEventHandler(async (event) => {
         processedIds,
     );
 
-    const timestamp = new Date().toISOString();
-
     return {
         serverChanges,
-        processedChanges: upsertResults.updated,
-        conflicts: upsertResults.conflicts,
+        processedChanges: results.updated,
+        conflicts: results.conflicts,
         syncTimestamp: timestamp,
     };
 });

@@ -184,7 +184,7 @@ definePageMeta({
 
 const { user, logout } = useAuth()
 const { clearLocalTodos } = useTodos()
-const { syncState, pendingCount, lastSyncAt, isOnline, fullSync } = useOfflineSync()
+const { syncState, pendingCount, lastSyncAt, isOnline, syncImmediate, updatePendingCount } = useOfflineSync()
 
 const isAdmin = computed(() => user.value?.id === ADMIN_USER_ID)
 
@@ -261,10 +261,15 @@ function formatLastSync(timestamp: string): string {
 }
 
 async function handleFullSync() {
-  await fullSync()
+  await syncImmediate(true)
 }
 
 async function handleLogout() {
+  // Signing out clears this device, so send what is left first
+  await syncImmediate()
+  await updatePendingCount()
+  if (pendingCount.value > 0 && !confirm(`${pendingCount.value} changes are not synced yet and will be lost. Sign out anyway?`)) return
+
   await clearLocalTodos()
   await logout()
 }

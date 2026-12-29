@@ -8,6 +8,9 @@ interface TokenPayload {
   [key: string]: unknown
 }
 
+// Kept between requests, so the signing keys are not fetched for every call
+let jwks: ReturnType<typeof jose.createRemoteJWKSet> | undefined
+
 /**
  * Verify JWT token from Auth0
  */
@@ -21,11 +24,11 @@ export async function verifyToken(token: string): Promise<TokenPayload | null> {
   }
 
   try {
-    const JWKS = jose.createRemoteJWKSet(
+    jwks ??= jose.createRemoteJWKSet(
       new URL(`https://${domain}/.well-known/jwks.json`)
     )
 
-    const { payload } = await jose.jwtVerify(token, JWKS, {
+    const { payload } = await jose.jwtVerify(token, jwks, {
       issuer: `https://${domain}/`,
       audience: config.auth0.audience || undefined,
     })

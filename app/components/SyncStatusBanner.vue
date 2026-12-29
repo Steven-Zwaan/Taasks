@@ -33,6 +33,15 @@
       </div>
     </Transition>
 
+    <!-- Signing in keeps local changes, so they still sync afterwards -->
+    <div
+      v-if="sessionExpired"
+      class="fixed top-0 left-0 right-0 z-50 bg-red-500 text-white text-sm py-2 px-4 flex items-center justify-between pt-safe"
+    >
+      <span class="flex-1">Your session has expired</span>
+      <button @click="login" class="ml-2 px-3 py-1 bg-white text-red-500 font-medium rounded-full">Sign in</button>
+    </div>
+
     <!-- Persistent error banner (once per session) -->
     <Transition name="slide">
       <div
@@ -56,6 +65,7 @@
 
 <script setup lang="ts">
 const { showTemporaryBanner, temporaryBannerState, syncErrorMessage, dismissError } = useOfflineSync()
+const { sessionExpired, login } = useAuth()
 </script>
 
 <style scoped>

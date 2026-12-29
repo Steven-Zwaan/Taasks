@@ -21,7 +21,7 @@
 <script setup lang="ts">
 const { $pwa } = useNuxtApp()
 
-const needRefresh = computed(() => $pwa?.needRefresh?.value ?? false)
+const needRefresh = computed(() => $pwa?.needRefresh ?? false)
 
 function updateServiceWorker() {
   $pwa?.updateServiceWorker()

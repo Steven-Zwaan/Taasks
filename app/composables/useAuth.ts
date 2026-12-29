@@ -1,6 +1,9 @@
 import { useAuth0 } from '@auth0/auth0-vue'
 import type { User } from '#shared/types'
 
+// The session can no longer be renewed, so nothing syncs until signing in again
+const sessionExpired = ref(false)
+
 /**
  * Composable for authentication state and actions
  */
@@ -61,8 +64,12 @@ export function useAuth() {
   async function getAccessToken(): Promise<string | null> {
     if (!auth0 || !auth0.isAuthenticated.value) return null
     try {
-      return await auth0.getAccessTokenSilently()
+      const token = await auth0.getAccessTokenSilently()
+      sessionExpired.value = false
+      return token
     } catch (error) {
+      const reason = (error as { error?: string }).error ?? ''
+      sessionExpired.value = ['login_required', 'invalid_grant', 'missing_refresh_token'].includes(reason)
       console.error('Failed to get access token:', error)
       return null
     }
@@ -79,6 +86,7 @@ export function useAuth() {
   return {
     isAuthenticated,
     isLoading,
+    sessionExpired,
     user,
     login,
     loginWithPopup,
