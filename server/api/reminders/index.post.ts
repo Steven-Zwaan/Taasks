@@ -1,6 +1,7 @@
 import type { ReminderRequest } from "#shared/types";
 import { db, pushSubscriptions } from "../../db";
 import { nextReminder } from "../../utils/nextReminder";
+import { forgetNext } from "../../utils/reminders";
 
 // The server sends requests to the endpoint, so only the push services of browsers are allowed
 const PUSH_SERVICES =
@@ -39,6 +40,7 @@ export default defineEventHandler(async (event) => {
         .insert(pushSubscriptions)
         .values(device)
         .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: device });
+    await forgetNext();
 
     return { nextAt: device.nextAt };
 });

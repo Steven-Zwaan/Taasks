@@ -1,7 +1,42 @@
-import { and, eq, lte, ne } from "drizzle-orm";
+import { and, eq, lte, min, ne } from "drizzle-orm";
 import webpush from "web-push";
 import { db, pushSubscriptions, todos } from "../db";
 import { localTime, nextReminder } from "./nextReminder";
+
+/**
+ * Whether a reminder can be due, without waking the database. Only says no when it is
+ * sure: Vercel can drop the remembered moment at any time.
+ */
+export async function canBeDue(): Promise<boolean> {
+    const next = await useStorage<string>("reminders")
+        .getItem("next")
+        .catch((error) => console.error("Reminder cache not read:", error));
+    return !next || next <= new Date().toISOString();
+}
+
+/**
+ * Remember when the next reminder is due
+ */
+export async function rememberNext(): Promise<void> {
+    const [first] = await db
+        .select({ next: min(pushSubscriptions.nextAt) })
+        .from(pushSubscriptions);
+    // shortcut: a time saved during this query is missed until the value expires,
+    // use a lock when many people use reminders
+    await useStorage("reminders")
+        // Without devices there is nothing to send, until one is saved
+        .setItem("next", first?.next ?? "9999", { ttl: 12 * 60 * 60 })
+        .catch((error) => console.error("Reminder cache not saved:", error));
+}
+
+/**
+ * Check the database again at the next run, after a change
+ */
+export async function forgetNext(): Promise<void> {
+    await useStorage("reminders")
+        .removeItem("next")
+        .catch((error) => console.error("Reminder cache not cleared:", error));
+}
 
 /**
  * Send every reminder that is due, returns how many were sent

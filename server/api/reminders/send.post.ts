@@ -1,5 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { sendDueReminders } from "../../utils/reminders";
+import {
+    canBeDue,
+    rememberNext,
+    sendDueReminders,
+} from "../../utils/reminders";
 
 const hash = (text: string) => createHash("sha256").update(text).digest();
 
@@ -20,10 +24,12 @@ export default defineEventHandler(async (event) => {
         throw createError({ statusCode: 401, statusMessage: "Unauthorized" });
     }
 
-    return {
-        sent: await sendDueReminders({
-            publicKey: config.vapidPublicKey,
-            privateKey: vapidPrivateKey,
-        }),
-    };
+    if (!(await canBeDue())) return { sent: 0, usedDatabase: false };
+
+    const sent = await sendDueReminders({
+        publicKey: config.vapidPublicKey,
+        privateKey: vapidPrivateKey,
+    });
+    await rememberNext();
+    return { sent, usedDatabase: true };
 });

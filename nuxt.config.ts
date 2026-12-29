@@ -14,6 +14,9 @@ export default defineNuxtConfig({
   ssr: false,
   nitro: {
     prerender: { routes: ['/'] },
+    // When the next reminder is due, so the hourly check can leave the database asleep
+    storage: { reminders: { driver: 'vercel-runtime-cache', base: 'taasks' } },
+    devStorage: { reminders: { driver: 'memory' } },
   },
 
   modules: [
