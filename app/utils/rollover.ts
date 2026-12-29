@@ -20,6 +20,7 @@ export async function processRollover(userId: string): Promise<number> {
         .equals(userId)
         .filter(
             (todo) =>
+                todo.syncStatus !== "deleted" &&
                 todo.scope === "day" &&
                 !todo.completed &&
                 todo.dueDate !== undefined &&
@@ -90,6 +91,7 @@ export async function hasUncompletedPastTodos(
         .equals(userId)
         .filter(
             (todo) =>
+                todo.syncStatus !== "deleted" &&
                 todo.scope === "day" &&
                 !todo.completed &&
                 todo.dueDate !== undefined &&

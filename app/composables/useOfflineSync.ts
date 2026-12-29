@@ -3,11 +3,24 @@ import { db, generateId, now } from "~/utils/db";
 
 type SyncState = "idle" | "syncing" | "offline" | "error" | "pending";
 
+let shared: ReturnType<typeof createOfflineSync> | undefined;
+
 /**
  * Composable for offline-first sync operations
- * Uses timestamp-based conflict resolution - newest updatedAt wins
+ * Shared by the whole app, so there is one set of listeners and one sync at a time
  */
 export function useOfflineSync() {
+    // On the server, sharing would leak state between requests
+    if (import.meta.server) return createOfflineSync();
+
+    // Detached, or it would stop working when the first component using it is removed
+    return (shared ??= effectScope(true).run(createOfflineSync)!);
+}
+
+/**
+ * Uses timestamp-based conflict resolution - newest updatedAt wins
+ */
+function createOfflineSync() {
     const { getAccessToken, user } = useAuth();
 
     // Reactive state
@@ -85,6 +98,7 @@ export function useOfflineSync() {
             pendingSyncRequest = true;
             return;
         }
+        showTemporaryNotification("syncing");
         syncImmediate();
     }
 
@@ -216,17 +230,18 @@ export function useOfflineSync() {
             return false;
         }
 
+        // Claim the sync before waiting for the token, or a second one could start meanwhile
+        syncInProgress = true;
         const token = await getAccessToken();
         if (!token || !user.value?.id) {
+            syncInProgress = false;
             syncState.value = isOnline.value ? "idle" : "offline";
             return false;
         }
 
-        syncInProgress = true;
         pendingSyncRequest = false;
         syncState.value = "syncing";
         lastSyncTime.value = Date.now();
-        showTemporaryNotification("syncing");
 
         try {
             await loadLastSyncAt();
@@ -306,10 +321,12 @@ export function useOfflineSync() {
                 const queueIds = pendingOperations.map((op) => op.id);
                 await db.syncQueue.bulkDelete(queueIds);
 
-                // Clean up soft-deleted todos inside the transaction
-                await db.todos
-                    .filter((todo) => todo.syncStatus === "deleted")
-                    .delete();
+                // Clean up the deletes that were sent; later ones still have to reach the server
+                await db.todos.bulkDelete(
+                    localChanges
+                        .filter((todo) => todo.syncStatus === "deleted")
+                        .map((todo) => todo.id),
+                );
             });
 
             // Save sync timestamp
@@ -367,9 +384,7 @@ export function useOfflineSync() {
                 syncState.value = "error";
                 lastErrorTime.value = Date.now();
 
-                await incrementRetryCount();
-
-                // Start retry interval for errors
+                // Unsent changes stay queued until the server accepts them
                 startErrorRetry();
             }
 
@@ -422,24 +437,6 @@ export function useOfflineSync() {
                 resolve(result);
             }, 300); // Short debounce for batching
         });
-    }
-
-    /**
-     * Increment retry count for failed operations
-     */
-    async function incrementRetryCount(): Promise<void> {
-        const operations = await db.syncQueue.toArray();
-
-        for (const op of operations) {
-            if (op.retryCount >= 5) {
-                // Max retries reached, remove from queue
-                await db.syncQueue.delete(op.id);
-            } else {
-                await db.syncQueue.update(op.id, {
-                    retryCount: op.retryCount + 1,
-                });
-            }
-        }
     }
 
     /**
