@@ -13,7 +13,7 @@
 
         <div class="px-4 pb-4">
           <h2 class="text-lg font-semibold mb-4">
-            {{ editingTodo ? 'Edit Todo' : 'New Todo' }}
+            Edit Todo
           </h2>
 
           <form @submit.prevent="handleSubmit">
@@ -80,7 +80,7 @@
               :disabled="!title.trim()"
               class="w-full bg-red-500 text-white font-medium py-3 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed active:bg-red-600 transition-colors"
             >
-              {{ editingTodo ? 'Save Changes' : 'Add Todo' }}
+              Save Changes
             </button>
           </form>
 
@@ -92,9 +92,8 @@
             Cancel
           </button>
 
-          <!-- Delete (edit mode only) -->
+          <!-- Delete -->
           <button
-            v-if="editingTodo"
             @click="handleDelete"
             class="w-full mt-2 py-3 text-center text-red-500 font-medium border border-red-200 rounded-xl hover:bg-red-50 active:bg-red-100 transition-colors"
           >
@@ -114,22 +113,20 @@ import { today as getToday } from '~/utils/db'
 const props = defineProps<{
   isOpen: boolean
   editingTodo?: Todo | null
-  defaultScope?: TodoScope
-  defaultDate?: string
 }>()
 
 const emit = defineEmits<{
   close: []
-  submit: [data: { title: string; scope: TodoScope; dueDate?: string; color: TodoColor }]
 }>()
 
-const { createTodo, updateTodo, deleteTodo } = useTodos()
+const { updateTodo, deleteTodo } = useTodos()
 
 const titleInput = ref<HTMLInputElement>()
 const title = ref('')
 const scope = ref<TodoScope>('day')
 const dueDate = ref('')
 const color = ref<TodoColor>('blue')
+const lastColor = useLastColor()
 const confirmingDelete = ref(false)
 
 const today = getToday()
@@ -144,11 +141,6 @@ watch(() => props.isOpen, (isOpen) => {
       scope.value = props.editingTodo.scope
       dueDate.value = props.editingTodo.dueDate ?? today
       color.value = props.editingTodo.color
-    } else {
-      title.value = ''
-      scope.value = props.defaultScope ?? 'day'
-      dueDate.value = props.defaultDate ?? today
-      color.value = 'blue'
     }
     // Focus input after transition
     nextTick(() => {
@@ -158,24 +150,17 @@ watch(() => props.isOpen, (isOpen) => {
 })
 
 async function handleSubmit() {
-  if (!title.value.trim()) return
+  if (!props.editingTodo || !title.value.trim()) return
 
-  if (props.editingTodo) {
-    await updateTodo({
-      id: props.editingTodo.id,
-      title: title.value.trim(),
-      scope: scope.value,
-      dueDate: scope.value === 'day' ? dueDate.value : undefined,
-      color: color.value,
-    })
-  } else {
-    await createTodo({
-      title: title.value.trim(),
-      scope: scope.value,
-      dueDate: scope.value === 'day' ? dueDate.value : undefined,
-      color: color.value,
-    })
-  }
+  lastColor.value = color.value
+
+  await updateTodo({
+    id: props.editingTodo.id,
+    title: title.value.trim(),
+    scope: scope.value,
+    dueDate: scope.value === 'day' ? dueDate.value : undefined,
+    color: color.value,
+  })
 
   emit('close')
 }

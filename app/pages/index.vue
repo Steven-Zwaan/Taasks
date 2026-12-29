@@ -8,12 +8,13 @@
           <p class="text-sm text-gray-500">{{ formattedDate }}</p>
         </div>
         <div class="flex items-center gap-2">
+          <SelectButton />
           <button @click="showSearch = !showSearch" class="p-2 rounded-full hover:bg-gray-100">
             <svg class="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
           </button>
-          <button @click="openAddForm" class="p-2 rounded-full hover:bg-gray-100">
+          <button v-if="!isSelecting" @click="quickAdd?.focus()" class="p-2 rounded-full hover:bg-gray-100">
             <svg class="w-6 h-6 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
             </svg>
@@ -35,28 +36,37 @@
 
     <!-- Content -->
     <div class="flex-1 overflow-y-auto scroll-smooth-ios overscroll-none">
-      <!-- Empty state -->
-      <div v-if="filteredTodos.length === 0" class="mt-60">
-        <EmptyState />
-      </div>
+      <TodoItem
+        v-for="todo in openTodos"
+        :key="todo.id"
+        :todo="todo"
+        @edit="openEditForm"
+      />
+      <!-- Adding ends a search, or the new todo could be filtered out -->
+      <TodoQuickAdd
+        ref="quickAdd"
+        scope="day"
+        :due-date="today"
+        :row-count="openTodos.length"
+        @focusin="searchQuery = ''"
+      />
+      <TodoItem
+        v-for="todo in completedTodos"
+        :key="todo.id"
+        :todo="todo"
+        @edit="openEditForm"
+      />
 
-      <!-- Todo list -->
-      <div v-else>
-        <TodoItem
-          v-for="todo in filteredTodos"
-          :key="todo.id"
-          :todo="todo"
-          @edit="openEditForm"
-        />
+      <!-- Empty state -->
+      <div v-if="filteredTodos.length === 0" class="mt-40">
+        <EmptyState />
       </div>
     </div>
 
-    <!-- Add/Edit Form -->
+    <!-- Edit Form -->
     <TodoForm
       :is-open="showForm"
       :editing-todo="editingTodo"
-      default-scope="day"
-      :default-date="today"
       @close="closeForm"
     />
   </div>
@@ -75,10 +85,13 @@ definePageMeta({
 const { createTodosQuery } = useTodos()
 
 const today = getToday()
+const { isSelecting } = useSelection()
+
 const showSearch = ref(false)
 const searchQuery = ref('')
 const showForm = ref(false)
 const editingTodo = ref<Todo | null>(null)
+const quickAdd = ref<{ focus: () => void }>()
 
 // Formatted date display
 const formattedDate = computed(() => {
@@ -103,10 +116,9 @@ const filteredTodos = computed(() => {
   )
 })
 
-function openAddForm() {
-  editingTodo.value = null
-  showForm.value = true
-}
+// Quick add sits between the open and the completed todos
+const openTodos = computed(() => filteredTodos.value.filter(todo => !todo.completed))
+const completedTodos = computed(() => filteredTodos.value.filter(todo => todo.completed))
 
 function openEditForm(todo: Todo) {
   editingTodo.value = todo

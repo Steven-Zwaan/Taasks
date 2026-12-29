@@ -34,6 +34,17 @@ export function generateId(): string {
 }
 
 /**
+ * List order: open todos by sortOrder, then completed ones with the latest at the very bottom
+ */
+export function compareTodos(a: Todo, b: Todo): number {
+  return (
+    Number(a.completed) - Number(b.completed) ||
+    (a.completedAt ?? '').localeCompare(b.completedAt ?? '') ||
+    a.sortOrder - b.sortOrder
+  )
+}
+
+/**
  * Get current ISO timestamp
  */
 export function now(): string {
@@ -72,17 +83,16 @@ export function formatDate(dateString: string): string {
  * Get the next day's date string
  */
 export function getNextDay(dateString: string): string {
-  const date = new Date(dateString + 'T00:00:00')
-  date.setDate(date.getDate() + 1)
-  return date.toISOString().split('T')[0]!
+  return addDays(dateString, 1)
 }
 
 /**
  * Get a date offset by N days
  */
 export function addDays(dateString: string, days: number): string {
-  const date = new Date(dateString + 'T00:00:00')
-  date.setDate(date.getDate() + days)
+  // In UTC throughout: local midnight would shift a day when converted back
+  const date = new Date(dateString)
+  date.setUTCDate(date.getUTCDate() + days)
   return date.toISOString().split('T')[0]!
 }
 

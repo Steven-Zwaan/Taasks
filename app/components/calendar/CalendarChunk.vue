@@ -20,7 +20,7 @@
 <script setup lang="ts">
 import { liveQuery } from 'dexie'
 import type { Todo } from '#shared/types'
-import { db, today as getToday, formatDate } from '~/utils/db'
+import { compareTodos, db, today as getToday, formatDate } from '~/utils/db'
 
 const props = defineProps<{
   startDate: string
@@ -64,7 +64,7 @@ function subscribe() {
       grouped.set(todo.dueDate, existing)
     }
     for (const [, dateTodos] of grouped) {
-      dateTodos.sort((a, b) => a.sortOrder - b.sortOrder)
+      dateTodos.sort(compareTodos)
     }
     return grouped
   })

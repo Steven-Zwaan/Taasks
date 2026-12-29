@@ -15,12 +15,13 @@
           <button @click="scrollToToday" class="px-3 py-1 text-sm text-red-500 font-medium rounded-full hover:bg-gray-100">
             Now
           </button>
+          <SelectButton />
           <button @click="showSearch = !showSearch" class="p-2 rounded-full hover:bg-gray-100">
             <svg class="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
           </button>
-          <button @click="openAddForm" class="p-2 rounded-full hover:bg-gray-100">
+          <button v-if="!isSelecting" @click="openEntry(todayStr)" class="p-2 rounded-full hover:bg-gray-100">
             <svg class="w-6 h-6 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
             </svg>
@@ -63,11 +64,22 @@
         <div
           class="date-header"
           :class="{ 'text-red-500': day.isToday }"
+          @click="isSelecting && toggleSelected(day.todos.map(todo => todo.id))"
         >
           <div class="flex items-center gap-2">
             <span v-if="day.isToday" class="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" />
             <span>{{ day.label }}</span>
             <span class="text-gray-400 ml-auto font-normal normal-case tracking-normal">{{ day.shortDate }}</span>
+            <button
+              v-if="!day.isPast && !isSelecting"
+              :aria-label="`Add todo on ${day.shortDate}`"
+              class="-my-2 -mr-2 p-2 text-red-500"
+              @click="openEntry(day.date)"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+              </svg>
+            </button>
           </div>
         </div>
 
@@ -77,13 +89,30 @@
           :class="{ 'bg-red-50/50': day.isToday }"
         >
           <TodoItem
-            v-for="todo in day.todos"
+            v-for="todo in day.todos.filter(todo => !todo.completed)"
+            :key="todo.id"
+            :todo="todo"
+            @edit="openEditForm"
+          />
+          <!-- One entry row for the whole calendar, on the day it was opened for -->
+          <TodoQuickAdd
+            v-if="day.date === entryDate"
+            ref="quickAdd"
+            scope="day"
+            :due-date="day.date"
+            pick-date
+            :row-count="rowCount"
+            @move="openEntry"
+            @focusin="searchQuery = ''"
+          />
+          <TodoItem
+            v-for="todo in day.todos.filter(todo => todo.completed)"
             :key="todo.id"
             :todo="todo"
             @edit="openEditForm"
           />
 
-          <p v-if="day.isToday && day.todos.length === 0" class="text-sm text-gray-400 py-2">
+          <p v-if="day.isToday && day.todos.length === 0 && entryDate !== day.date" class="text-sm text-gray-400 py-2">
             No todos for today
           </p>
         </div>
@@ -111,12 +140,10 @@
       <div ref="bottomSentinel" class="h-1" />
     </div>
 
-    <!-- Add/Edit Form -->
+    <!-- Edit Form -->
     <TodoForm
       :is-open="showForm"
       :editing-todo="editingTodo"
-      default-scope="day"
-      :default-date="selectedDate"
       @close="closeForm"
     />
   </div>
@@ -125,7 +152,7 @@
 <script setup lang="ts">
 import { liveQuery } from 'dexie'
 import type { Todo } from '#shared/types'
-import { db, today as getToday, formatDate, addDays } from '~/utils/db'
+import { compareTodos, db, today as getToday, formatDate, addDays } from '~/utils/db'
 
 definePageMeta({
   layout: 'default',
@@ -142,7 +169,9 @@ const showSearch = ref(false)
 const searchQuery = ref('')
 const showForm = ref(false)
 const editingTodo = ref<Todo | null>(null)
-const selectedDate = ref(todayStr)
+const entryDate = ref<string | null>(null)
+const quickAdd = ref<{ focus: (draft?: string) => void }[]>()
+const { isSelecting, toggle: toggleSelected } = useSelection()
 const loadingOlder = ref(false)
 const loadingNewer = ref(false)
 const initialized = ref(false)
@@ -189,7 +218,7 @@ function subscribe() {
       grouped.set(todo.dueDate, existing)
     }
     for (const [, dateTodos] of grouped) {
-      dateTodos.sort((a, b) => a.sortOrder - b.sortOrder)
+      dateTodos.sort(compareTodos)
     }
     return grouped
   })
@@ -200,7 +229,7 @@ function subscribe() {
   })
 }
 
-// Displayed days: skip empty dates (except today), apply search filter
+// Displayed days: skip empty dates (except today and the entry row's), apply search filter
 const displayedDays = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
   const days: Array<{
@@ -212,7 +241,12 @@ const displayedDays = computed(() => {
     todos: Todo[]
   }> = []
 
-  const sortedDates = [...groupedTodos.value.keys()].sort()
+  const dates = new Set(groupedTodos.value.keys())
+  if (!query) {
+    dates.add(todayStr)
+    if (entryDate.value) dates.add(entryDate.value)
+  }
+  const sortedDates = [...dates].sort()
 
   for (const date of sortedDates) {
     let todos = groupedTodos.value.get(date) ?? []
@@ -232,26 +266,10 @@ const displayedDays = computed(() => {
     })
   }
 
-  // Always include today even if it has no todos (unless searching)
-  if (!query && !days.find(d => d.isToday)) {
-    const todayEntry = {
-      date: todayStr,
-      label: 'Today',
-      shortDate: new Date(todayStr + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-      isToday: true,
-      isPast: false,
-      todos: [] as Todo[],
-    }
-    const insertIdx = days.findIndex(d => d.date > todayStr)
-    if (insertIdx === -1) {
-      days.push(todayEntry)
-    } else {
-      days.splice(insertIdx, 0, todayEntry)
-    }
-  }
-
   return days
 })
+
+const rowCount = computed(() => displayedDays.value.reduce((sum, day) => sum + day.todos.length, 0))
 
 // Scroll preservation for prepend
 let prevScrollHeight = 0
@@ -324,6 +342,8 @@ function setupObservers() {
 }
 
 function scrollToToday() {
+  entryDate.value = null
+
   // First scroll to today instantly (no animation since we're about to reset DOM)
   if (todayEl.value) {
     todayEl.value.scrollIntoView({ block: 'start' })
@@ -376,15 +396,20 @@ onUnmounted(() => {
   bottomObserver?.disconnect()
 })
 
-function openAddForm(_event?: Event, date?: string) {
-  editingTodo.value = null
-  selectedDate.value = date ?? todayStr
-  showForm.value = true
+// Open the entry row on a day, taking along text that was already typed
+async function openEntry(date: string, draft = '') {
+  searchQuery.value = ''
+  entryDate.value = date
+  // Load up to the chosen day, or its new todos would not show
+  const daysAhead = (Date.parse(date) - Date.parse(todayStr)) / 86_400_000
+  bottomOffset.value = Math.max(bottomOffset.value, daysAhead)
+
+  await nextTick()
+  quickAdd.value?.[0]?.focus(draft)
 }
 
 function openEditForm(todo: Todo) {
   editingTodo.value = todo
-  selectedDate.value = todo.dueDate ?? todayStr
   showForm.value = true
 }
 

@@ -2,7 +2,7 @@ import { liveQuery } from "dexie";
 import { from, type Observable as RxObservable } from "rxjs";
 import type { Ref } from "vue";
 import type { Todo, CreateTodoInput, UpdateTodoInput } from "#shared/types";
-import { db, generateId, now, today } from "~/utils/db";
+import { compareTodos, db, generateId, now, today } from "~/utils/db";
 import { processRollover } from "~/utils/rollover";
 
 /**
@@ -37,7 +37,7 @@ export function useTodos() {
                     if (dueDate && todo.dueDate !== dueDate) return false;
                     return true;
                 })
-                .sort((a, b) => a.sortOrder - b.sortOrder);
+                .sort(compareTodos);
         });
 
         // Convert Dexie Observable to RxJS Observable for @vueuse/rxjs compatibility
@@ -80,7 +80,7 @@ export function useTodos() {
             for (const [date, dateTodos] of grouped) {
                 grouped.set(
                     date,
-                    dateTodos.sort((a, b) => a.sortOrder - b.sortOrder),
+                    dateTodos.sort(compareTodos),
                 );
             }
 
@@ -98,7 +98,7 @@ export function useTodos() {
         const dexieObservable = liveQuery(async () => {
             if (!userId.value) return [];
 
-            return db.todos
+            const todos = await db.todos
                 .where("userId")
                 .equals(userId.value)
                 .filter(
@@ -106,7 +106,9 @@ export function useTodos() {
                         todo.syncStatus !== "deleted" &&
                         todo.scope === "global",
                 )
-                .sortBy("sortOrder");
+                .toArray();
+
+            return todos.sort(compareTodos);
         });
 
         // Convert Dexie Observable to RxJS Observable
@@ -114,109 +116,158 @@ export function useTodos() {
     }
 
     /**
-     * Create a new todo
+     * Create several todos in the given order, with a single sync
+     * All inputs must share the same scope and due date
      */
-    async function createTodo(input: CreateTodoInput): Promise<Todo> {
-        const id = generateId();
+    async function createTodos(inputs: CreateTodoInput[]): Promise<Todo[]> {
+        const [first] = inputs;
+        if (!first) return [];
+
         const timestamp = now();
 
-        // Get max sort order for position
-        const existingTodos = await db.todos
-            .where("userId")
-            .equals(userId.value)
-            .filter(
-                (todo) =>
-                    todo.scope === input.scope &&
-                    (input.scope === "global" ||
-                        todo.dueDate === input.dueDate),
-            )
-            .toArray();
+        // The transaction keeps the order right when todos are added in quick succession
+        const todos = await db.transaction(
+            "rw",
+            db.todos,
+            db.syncQueue,
+            async () => {
+                // Get max sort order for position
+                const existingTodos = await db.todos
+                    .where("userId")
+                    .equals(userId.value)
+                    .filter(
+                        (todo) =>
+                            todo.scope === first.scope &&
+                            (first.scope === "global" ||
+                                todo.dueDate === first.dueDate),
+                    )
+                    .toArray();
 
-        const maxSortOrder = existingTodos.reduce(
-            (max, todo) => Math.max(max, todo.sortOrder),
-            0,
+                const maxSortOrder = existingTodos.reduce(
+                    (max, todo) => Math.max(max, todo.sortOrder),
+                    0,
+                );
+
+                const newTodos = inputs.map(
+                    (input, index): Todo => ({
+                        id: generateId(),
+                        title: input.title,
+                        completed: false,
+                        scope: input.scope,
+                        dueDate:
+                            input.scope === "global"
+                                ? undefined
+                                : (input.dueDate ?? today()),
+                        color: input.color ?? "blue",
+                        rolloverRule: input.rolloverRule ?? "next-day",
+                        userId: userId.value,
+                        createdAt: timestamp,
+                        updatedAt: timestamp,
+                        syncStatus: "pending",
+                        version: 1,
+                        sortOrder: maxSortOrder + 1 + index,
+                    }),
+                );
+
+                await db.todos.bulkAdd(newTodos);
+
+                // Queue for sync
+                await db.syncQueue.bulkAdd(
+                    newTodos.map((todo) => ({
+                        id: generateId(),
+                        type: "create" as const,
+                        todoId: todo.id,
+                        data: todo,
+                        timestamp,
+                        retryCount: 0,
+                    })),
+                );
+
+                return newTodos;
+            },
         );
-
-        const todo: Todo = {
-            id,
-            title: input.title,
-            completed: false,
-            scope: input.scope,
-            dueDate:
-                input.scope === "global"
-                    ? undefined
-                    : (input.dueDate ?? today()),
-            color: input.color ?? "blue",
-            rolloverRule: input.rolloverRule ?? "next-day",
-            userId: userId.value,
-            createdAt: timestamp,
-            updatedAt: timestamp,
-            syncStatus: "pending",
-            version: 1,
-            sortOrder: maxSortOrder + 1,
-        };
-
-        await db.todos.add(todo);
-
-        // Queue for sync
-        await db.syncQueue.add({
-            id: generateId(),
-            type: "create",
-            todoId: id,
-            data: todo,
-            timestamp,
-            retryCount: 0,
-        });
 
         // Trigger immediate sync
         if (isOnline.value) {
             syncImmediate();
         }
 
-        return todo;
+        return todos;
     }
 
     /**
      * Update an existing todo
      */
-    async function updateTodo(input: UpdateTodoInput): Promise<Todo | null> {
-        const existing = await db.todos.get(input.id);
-        if (!existing) return null;
+    async function updateTodo({
+        id,
+        ...changes
+    }: UpdateTodoInput): Promise<Todo | null> {
+        const [todo] = await updateTodos([id], changes);
+        return todo ?? null;
+    }
 
+    /**
+     * Apply the same changes to several todos, with a single sync
+     */
+    async function updateTodos(
+        ids: string[],
+        changes: Omit<UpdateTodoInput, "id">,
+    ): Promise<Todo[]> {
         const timestamp = now();
-        const updates: Partial<Todo> = {
-            ...input,
-            updatedAt: timestamp,
-            syncStatus: "pending",
-            version: existing.version + 1,
-        };
 
-        // Handle completion state changes
-        if (
-            input.completed !== undefined &&
-            input.completed !== existing.completed
-        ) {
-            updates.completedAt = input.completed ? timestamp : undefined;
-        }
+        const todos = await db.transaction(
+            "rw",
+            db.todos,
+            db.syncQueue,
+            async () => {
+                const result: Todo[] = [];
 
-        await db.todos.update(input.id, updates);
+                for (const existing of await db.todos.bulkGet(ids)) {
+                    // Updating a deleted todo would bring it back
+                    if (!existing || existing.syncStatus === "deleted") continue;
 
-        // Queue for sync
-        await db.syncQueue.add({
-            id: generateId(),
-            type: "update",
-            todoId: input.id,
-            data: updates,
-            timestamp,
-            retryCount: 0,
-        });
+                    const updates: Partial<Todo> = {
+                        ...changes,
+                        updatedAt: timestamp,
+                        syncStatus: "pending",
+                        version: existing.version + 1,
+                    };
+
+                    // Handle completion state changes
+                    if (
+                        changes.completed !== undefined &&
+                        changes.completed !== existing.completed
+                    ) {
+                        updates.completedAt = changes.completed
+                            ? timestamp
+                            : undefined;
+                    }
+
+                    await db.todos.update(existing.id, updates);
+
+                    // Queue for sync
+                    await db.syncQueue.add({
+                        id: generateId(),
+                        type: "update",
+                        todoId: existing.id,
+                        data: updates,
+                        timestamp,
+                        retryCount: 0,
+                    });
+
+                    result.push({ ...existing, ...updates });
+                }
+
+                return result;
+            },
+        );
 
         // Trigger immediate sync
         if (isOnline.value) {
             syncImmediate();
         }
 
-        return { ...existing, ...updates } as Todo;
+        return todos;
     }
 
     /**
@@ -235,33 +286,39 @@ export function useTodos() {
     /**
      * Delete a todo
      */
-    async function deleteTodo(id: string): Promise<boolean> {
-        const existing = await db.todos.get(id);
-        if (!existing) return false;
+    async function deleteTodo(id: string): Promise<void> {
+        await deleteTodos([id]);
+    }
 
+    /**
+     * Delete several todos, with a single sync
+     */
+    async function deleteTodos(ids: string[]): Promise<void> {
         const timestamp = now();
 
-        // Soft delete - mark as deleted for sync
-        await db.todos.update(id, {
-            syncStatus: "deleted",
-            updatedAt: timestamp,
-        });
+        await db.transaction("rw", db.todos, db.syncQueue, async () => {
+            // Soft delete - mark as deleted for sync
+            await db.todos
+                .where("id")
+                .anyOf(ids)
+                .modify({ syncStatus: "deleted", updatedAt: timestamp });
 
-        // Queue for sync
-        await db.syncQueue.add({
-            id: generateId(),
-            type: "delete",
-            todoId: id,
-            timestamp,
-            retryCount: 0,
+            // Queue for sync
+            await db.syncQueue.bulkAdd(
+                ids.map((todoId) => ({
+                    id: generateId(),
+                    type: "delete" as const,
+                    todoId,
+                    timestamp,
+                    retryCount: 0,
+                })),
+            );
         });
 
         // Trigger immediate sync
         if (isOnline.value) {
             syncImmediate();
         }
-
-        return true;
     }
 
     /**
@@ -368,10 +425,12 @@ export function useTodos() {
         getTodo,
 
         // Mutations
-        createTodo,
+        createTodos,
         updateTodo,
+        updateTodos,
         toggleTodo,
         deleteTodo,
+        deleteTodos,
         moveTodoToDate,
         moveTodoToGlobal,
         changeTodoColor,

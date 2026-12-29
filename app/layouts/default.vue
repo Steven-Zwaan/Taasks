@@ -8,8 +8,9 @@
       <slot />
     </main>
 
-    <!-- Bottom Navigation -->
-    <BottomNav />
+    <!-- Bottom Navigation, replaced by the bulk actions in select mode -->
+    <BulkBar v-if="isSelecting" />
+    <BottomNav v-else />
 
     <!-- PWA Install Prompt -->
     <PwaInstallPrompt />
@@ -24,6 +25,7 @@
 const { doRollover } = useTodos()
 const { initialize } = useOfflineSync()
 const { isAuthenticated } = useAuth()
+const { isSelecting } = useSelection()
 
 onMounted(async () => {
   if (isAuthenticated.value) {
