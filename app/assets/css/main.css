@@ -11,6 +11,58 @@
     --safe-area-right: env(safe-area-inset-right, 0px);
   }
 
+  /* Light theme: the Tailwind colors */
+  :root {
+    color-scheme: light;
+    --surface: 255 255 255;
+    --gray-50: 249 250 251;
+    --gray-100: 243 244 246;
+    --gray-200: 229 231 235;
+    --gray-300: 209 213 219;
+    --gray-400: 156 163 175;
+    --gray-500: 107 114 128;
+    --gray-600: 75 85 99;
+    --gray-700: 55 65 81;
+    --gray-800: 31 41 55;
+    --gray-900: 17 24 39;
+    --red-50: 254 242 242;
+    --red-100: 254 226 226;
+    --red-200: 254 202 202;
+    --red-800: 153 27 27;
+    --green-50: 240 253 244;
+    --green-200: 187 247 208;
+    --green-800: 22 101 52;
+    --yellow-50: 254 252 232;
+    --yellow-800: 133 77 14;
+    --blue-50: 239 246 255;
+  }
+
+  /* Dark theme: the same roles, so 50 is still a subtle fill and 900 the strongest text */
+  :root.dark {
+    color-scheme: dark;
+    --surface: 28 28 30;
+    --gray-50: 36 36 38;
+    --gray-100: 44 44 46;
+    --gray-200: 58 58 60;
+    --gray-300: 84 84 88;
+    --gray-400: 142 142 147;
+    --gray-500: 168 168 173;
+    --gray-600: 188 188 193;
+    --gray-700: 209 209 214;
+    --gray-800: 229 229 234;
+    --gray-900: 245 245 247;
+    --red-50: 58 30 32;
+    --red-100: 76 34 37;
+    --red-200: 110 48 51;
+    --red-800: 252 180 180;
+    --green-50: 24 48 32;
+    --green-200: 40 90 58;
+    --green-800: 160 230 180;
+    --yellow-50: 56 46 20;
+    --yellow-800: 250 215 120;
+    --blue-50: 28 44 68;
+  }
+
   html {
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
@@ -20,7 +72,7 @@
   }
 
   body {
-    @apply bg-white text-gray-900 antialiased;
+    @apply bg-surface text-gray-900 antialiased;
     padding-left: var(--safe-area-left);
     padding-right: var(--safe-area-right);
     overscroll-behavior: none;
@@ -39,12 +91,12 @@
 @layer components {
   /* Apple-style list item */
   .app-list-item {
-    @apply flex items-center px-4 py-3 bg-white border-b border-gray-200 active:bg-gray-100;
+    @apply flex items-center px-4 py-3 bg-surface border-b border-gray-200 active:bg-gray-100 desktop:cursor-pointer desktop:hover:bg-gray-50;
   }
 
   /* Date header like Apple Calendar */
   .date-header {
-    @apply sticky top-0 bg-white/95 backdrop-blur-sm px-4 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wide border-b border-gray-200 z-10;
+    @apply sticky top-0 bg-surface/95 backdrop-blur-sm px-4 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wide border-b border-gray-200 z-10;
   }
 
   /* Todo checkbox */
@@ -63,16 +115,20 @@
 
   /* Bottom navigation */
   .bottom-nav {
-    @apply bg-white/95 backdrop-blur-sm border-t border-gray-200 flex justify-around items-center z-30 flex-shrink-0;
+    @apply bg-surface/95 backdrop-blur-sm border-t border-gray-200 flex justify-around items-center z-30 flex-shrink-0;
     padding-bottom: max(12px, var(--safe-area-bottom));
     padding-top: 8px;
   }
 
   .bottom-nav-item {
-    @apply flex flex-col items-center justify-center text-xs text-gray-500 px-4 py-1;
+    @apply flex flex-col items-center justify-center text-xs text-gray-500 px-4 py-1 desktop:flex-row desktop:justify-start desktop:gap-3 desktop:px-3 desktop:py-2 desktop:rounded-lg desktop:text-sm desktop:font-medium desktop:text-gray-700 desktop:hover:bg-gray-100;
   }
 
   .bottom-nav-item.active {
+    @apply text-red-500 desktop:bg-gray-200 desktop:text-gray-900;
+  }
+
+  .bottom-nav-item.active svg {
     @apply text-red-500;
   }
 
@@ -98,7 +154,7 @@
   }
 
   .modal-sheet {
-    @apply fixed bottom-0 left-0 right-0 bg-white rounded-t-2xl z-50 overflow-hidden;
+    @apply fixed bottom-0 left-0 right-0 bg-surface rounded-t-2xl z-50 overflow-hidden desktop:inset-0 desktop:m-auto desktop:h-fit desktop:max-w-md desktop:rounded-2xl desktop:shadow-2xl;
     padding-bottom: var(--safe-area-bottom);
     max-height: 90vh;
   }
@@ -110,6 +166,13 @@
 }
 
 @layer utilities {
+  /* Readable width on desktop; as padding, so the scrollbar stays at the edge of the window */
+  .page-column {
+    @screen desktop {
+      padding-inline: max(0px, calc(50% - 24rem));
+    }
+  }
+
   /* Hardware acceleration for smooth scrolling */
   .scroll-smooth-ios {
     -webkit-overflow-scrolling: touch;

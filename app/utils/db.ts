@@ -56,6 +56,18 @@ export function rolloverId(originalId: string, dueDate: string): string {
 }
 
 /**
+ * All days of a month, filled up to whole weeks from Monday to Sunday
+ */
+export function monthGrid(month: string): string[] {
+  const first = `${month}-01`
+  const days = [addDays(first, -((new Date(first).getUTCDay() + 6) % 7))]
+  while (days.length % 7 || addDays(days.at(-1)!, 1).startsWith(month)) {
+    days.push(addDays(days.at(-1)!, 1))
+  }
+  return days
+}
+
+/**
  * List order: open todos by sortOrder, then completed ones with the latest at the very bottom
  */
 export function compareTodos(a: Todo, b: Todo): number {

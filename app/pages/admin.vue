@@ -1,7 +1,7 @@
 <template>
   <div class="h-full flex flex-col">
     <!-- Header -->
-    <header class="sticky top-0 bg-white/95 backdrop-blur-sm border-b border-gray-200 z-20 pt-safe">
+    <header class="page-column sticky top-0 bg-surface/95 backdrop-blur-sm border-b border-gray-200 z-20 pt-safe">
       <div class="flex items-center justify-between px-4 py-3">
         <div class="flex items-center gap-3">
           <NuxtLink to="/settings" class="text-red-500 flex items-center gap-1">
@@ -17,11 +17,11 @@
     </header>
 
     <!-- Content -->
-    <div class="flex-1 overflow-y-auto scroll-smooth-ios overscroll-none">
+    <div class="page-column flex-1 overflow-y-auto scroll-smooth-ios overscroll-none">
       <!-- Notifications Section -->
       <div class="mt-6 px-4">
         <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Notification Testing</h2>
-        <div class="bg-white rounded-xl overflow-hidden border border-gray-200 divide-y divide-gray-200">
+        <div class="bg-surface rounded-xl overflow-hidden border border-gray-200 divide-y divide-gray-200">
 
           <!-- Diagnostics -->
           <div class="p-4">
@@ -117,7 +117,7 @@
       <!-- User Info (debug) -->
       <div class="mt-6 px-4 mb-8">
         <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Debug Info</h2>
-        <div class="bg-white rounded-xl overflow-hidden border border-gray-200 p-4">
+        <div class="bg-surface rounded-xl overflow-hidden border border-gray-200 p-4">
           <p class="text-sm text-gray-500 font-mono break-all">User ID: {{ user?.id }}</p>
         </div>
       </div>

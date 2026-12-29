@@ -63,7 +63,10 @@ export function useTodos() {
                     true, // include lower bound
                     true, // include upper bound
                 )
-                .filter((todo) => todo.syncStatus !== "deleted")
+                .filter(
+                    (todo) =>
+                        todo.syncStatus !== "deleted" && todo.scope === "day",
+                )
                 .toArray();
 
             // Group by date

@@ -219,7 +219,6 @@ function createOfflineSync() {
                 dailyReminderEnabled: false,
                 dailyReminderTime: "09:00",
                 lastSyncAt: timestamp,
-                theme: "system",
             });
         }
 

@@ -1,5 +1,7 @@
 import type { Config } from 'tailwindcss'
 
+const themed = (name: string) => `rgb(var(--${name}) / <alpha-value>)`
+
 export default {
   content: [
     './app/**/*.{vue,js,ts}',
@@ -9,7 +11,20 @@ export default {
   ],
   theme: {
     extend: {
+      screens: {
+        // Same as useIsDesktop; the height keeps phones in landscape out
+        desktop: { raw: '(min-width: 768px) and (min-height: 480px)' },
+      },
       colors: {
+        // These change with the theme, see main.css
+        surface: themed('surface'),
+        gray: Object.fromEntries(
+          [50, 100, 200, 300, 400, 500, 600, 700, 800, 900].map(shade => [shade, themed(`gray-${shade}`)]),
+        ),
+        red: { 50: themed('red-50'), 100: themed('red-100'), 200: themed('red-200'), 800: themed('red-800') },
+        green: { 50: themed('green-50'), 200: themed('green-200'), 800: themed('green-800') },
+        yellow: { 50: themed('yellow-50'), 800: themed('yellow-800') },
+        blue: { 50: themed('blue-50') },
         // Todo color palette (Apple-inspired)
         todo: {
           red: '#FF3B30',

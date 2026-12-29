@@ -1,16 +1,18 @@
 <template>
-  <div class="h-[100dvh] bg-white flex flex-col overflow-hidden">
+  <div class="h-[100dvh] bg-surface flex flex-col desktop:flex-row overflow-hidden">
     <!-- Sync Status Banner -->
     <SyncStatusBanner />
 
     <!-- Main Content -->
-    <main class="flex-1 overflow-hidden">
-      <slot />
-    </main>
+    <div class="flex-1 min-w-0 min-h-0 flex flex-col">
+      <main class="flex-1 overflow-hidden">
+        <slot />
+      </main>
+      <BulkBar v-if="isSelecting" />
+    </div>
 
-    <!-- Bottom Navigation, replaced by the bulk actions in select mode -->
-    <BulkBar v-if="isSelecting" />
-    <BottomNav v-else />
+    <!-- On a phone the bulk actions take the place of the navigation -->
+    <MainNav v-if="isDesktop || !isSelecting" />
 
     <!-- PWA Install Prompt -->
     <PwaInstallPrompt />
@@ -25,6 +27,7 @@ const { doRollover } = useTodos()
 const { initialize, syncImmediate } = useOfflineSync()
 const { isAuthenticated } = useAuth()
 const { isSelecting } = useSelection()
+const isDesktop = useIsDesktop()
 
 onMounted(async () => {
   if (isAuthenticated.value) {

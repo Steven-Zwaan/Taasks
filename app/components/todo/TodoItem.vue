@@ -46,12 +46,14 @@
         </svg>
       </div>
 
-      <!-- Checkbox (visual indicator, also toggles on tap) -->
-      <div
+      <button
         v-else
+        type="button"
+        :aria-label="todo.completed ? 'Mark as not done' : 'Mark as done'"
         class="todo-checkbox mr-3"
         :class="{ completed: todo.completed }"
         :style="!todo.completed ? { borderColor: colorHex } : {}"
+        @click.stop="handleCheck"
       >
         <svg
           v-if="todo.completed"
@@ -67,7 +69,7 @@
             d="M5 13l4 4L19 7"
           />
         </svg>
-      </div>
+      </button>
 
       <!-- Content -->
       <div class="flex-1 min-w-0">
@@ -86,6 +88,7 @@
       <button
         v-if="!isSelecting"
         @click.stop="handleEdit"
+        aria-label="Edit"
         class="ml-2 p-1 group-hover:opacity-100 transition-opacity"
       >
         <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -123,15 +126,22 @@ const colorHex = computed(() => TODO_COLOR_HEX[props.todo.color])
 const { isSelecting, selectedIds, start: startSelecting, toggle: toggleSelected } = useSelection()
 const isSelected = computed(() => isSelecting.value && selectedIds.value.has(props.todo.id))
 const longPressed = ref(false)
+const isDesktop = useIsDesktop()
 
 async function handleTap() {
   // The release after a long press can also count as a tap
   if (longPressed.value) return
   if (isSelecting.value) {
     toggleSelected([props.todo.id])
+  } else if (isDesktop.value) {
+    handleEdit()
   } else {
     await toggleTodo(props.todo.id)
   }
+}
+
+async function handleCheck() {
+  if (!longPressed.value) await toggleTodo(props.todo.id)
 }
 
 function handleEdit() {

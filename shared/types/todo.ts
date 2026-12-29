@@ -110,7 +110,6 @@ export interface AppSettings {
     /** Last sync timestamp */
     lastSyncAt?: string;
     /** Theme preference */
-    theme: "light" | "dark" | "system";
 }
 
 /**

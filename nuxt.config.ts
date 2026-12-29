@@ -61,6 +61,10 @@ export default defineNuxtConfig({
         // PWA safe area
         { name: 'mobile-web-app-capable', content: 'yes' },
       ],
+      // Before the first paint, or a dark app would flash white. Same rules as useTheme.
+      script: [
+        { innerHTML: "var t=localStorage.getItem('theme');if(t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')" },
+      ],
       link: [
         { rel: 'manifest', href: '/manifest.webmanifest' },
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' },

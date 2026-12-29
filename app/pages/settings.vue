@@ -1,18 +1,18 @@
 <template>
   <div class="h-full flex flex-col">
     <!-- Header -->
-    <header class="sticky top-0 bg-white/95 backdrop-blur-sm border-b border-gray-200 z-20 pt-safe">
+    <header class="page-column sticky top-0 bg-surface/95 backdrop-blur-sm border-b border-gray-200 z-20 pt-safe">
       <div class="flex items-center justify-between px-4 py-3">
         <h1 class="text-2xl font-bold">Settings</h1>
       </div>
     </header>
 
     <!-- Content -->
-    <div class="flex-1 overflow-y-auto scroll-smooth-ios overscroll-none">
+    <div class="page-column flex-1 overflow-y-auto scroll-smooth-ios overscroll-none">
       <!-- Account Section -->
       <div class="mt-6 px-4">
         <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Account</h2>
-        <div class="bg-white rounded-xl overflow-hidden border border-gray-200">
+        <div class="bg-surface rounded-xl overflow-hidden border border-gray-200">
           <div class="flex items-center gap-4 p-4">
             <img
               v-if="user?.picture"
@@ -33,10 +33,27 @@
         </div>
       </div>
 
+      <!-- Appearance Section -->
+      <div class="mt-6 px-4">
+        <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Appearance</h2>
+        <div class="flex gap-1 p-1 bg-gray-100 rounded-xl">
+          <button
+            v-for="(label, value) in { auto: 'System', light: 'Light', dark: 'Dark' }"
+            :key="value"
+            :aria-pressed="theme === value"
+            class="flex-1 py-2 rounded-lg text-sm font-medium"
+            :class="theme === value ? 'bg-surface shadow text-gray-900' : 'text-gray-500'"
+            @click="theme = value"
+          >
+            {{ label }}
+          </button>
+        </div>
+      </div>
+
       <!-- Admin Section (admin only) -->
       <div v-if="isAdmin" class="mt-6 px-4">
         <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Administration</h2>
-        <div class="bg-white rounded-xl overflow-hidden border border-gray-200">
+        <div class="bg-surface rounded-xl overflow-hidden border border-gray-200">
           <NuxtLink to="/admin" class="w-full flex items-center justify-between p-4">
             <div>
               <p class="text-red-500 font-medium">Admin Panel</p>
@@ -52,7 +69,7 @@
       <!-- Notifications Section -->
       <div class="mt-6 px-4">
         <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Notifications</h2>
-        <div class="bg-white rounded-xl overflow-hidden border border-gray-200 divide-y divide-gray-200">
+        <div class="bg-surface rounded-xl overflow-hidden border border-gray-200 divide-y divide-gray-200">
           <!-- Enable notifications -->
           <div class="flex items-center justify-between p-4">
             <div>
@@ -97,7 +114,7 @@
       <!-- Sync Section -->
       <div class="mt-6 px-4">
         <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Sync</h2>
-        <div class="bg-white rounded-xl overflow-hidden border border-gray-200 divide-y divide-gray-200">
+        <div class="bg-surface rounded-xl overflow-hidden border border-gray-200 divide-y divide-gray-200">
           <!-- Sync status -->
           <div class="flex items-center justify-between p-4">
             <div>
@@ -156,7 +173,7 @@
       <!-- Danger Zone -->
       <div class="mt-6 px-4 mb-8">
         <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Account</h2>
-        <div class="bg-white rounded-xl overflow-hidden border border-gray-200">
+        <div class="bg-surface rounded-xl overflow-hidden border border-gray-200">
           <button
             @click="handleLogout"
             class="w-full flex items-center justify-between p-4 text-left"
@@ -184,6 +201,7 @@ definePageMeta({
 
 const { user, logout } = useAuth()
 const { clearLocalTodos } = useTodos()
+const theme = useTheme()
 const { syncState, pendingCount, lastSyncAt, isOnline, syncImmediate, updatePendingCount } = useOfflineSync()
 
 const isAdmin = computed(() => user.value?.id === ADMIN_USER_ID)
@@ -239,7 +257,6 @@ async function saveSettings() {
     dailyReminderEnabled: notificationsEnabled.value,
     dailyReminderTime: reminderTime.value,
     lastSyncAt: existing?.lastSyncAt,
-    theme: existing?.theme ?? 'system' as const,
   }
 
   if (existing) {

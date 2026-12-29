@@ -5,9 +5,9 @@
     </Transition>
 
     <Transition name="slide-up">
-      <div v-if="isOpen" class="modal-sheet animate-slide-up">
+      <div v-if="isOpen" class="modal-sheet animate-slide-up" role="dialog" aria-modal="true" aria-label="Edit todo">
         <!-- Handle bar -->
-        <div class="flex justify-center py-3">
+        <div class="flex justify-center py-3 desktop:invisible">
           <div class="w-10 h-1 bg-gray-300 rounded-full" />
         </div>
 
@@ -106,6 +106,7 @@
 </template>
 
 <script setup lang="ts">
+import { useEventListener } from '@vueuse/core'
 import type { Todo, TodoScope, TodoColor } from '#shared/types'
 import { TODO_COLOR_HEX } from '#shared/types'
 import { today as getToday } from '~/utils/db'
@@ -146,6 +147,10 @@ watch(() => props.isOpen, (isOpen) => {
       setTimeout(() => titleInput.value?.focus(), 300)
     })
   }
+})
+
+useEventListener('keydown', (event) => {
+  if (props.isOpen && event.key === 'Escape') emit('close')
 })
 
 async function handleSubmit() {

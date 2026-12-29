@@ -1,5 +1,5 @@
 <template>
-  <div class="flex-shrink-0 border-t border-gray-200">
+  <div class="page-column flex-shrink-0 border-t border-gray-200">
     <!-- Options for the chosen action -->
     <div v-if="panel && count" class="px-4 py-3 border-b border-gray-200">
       <div v-if="panel === 'date'" class="flex items-center gap-2">
