@@ -35,5 +35,18 @@ export const todos = pgTable(
     ],
 );
 
+/**
+ * Devices that get a daily reminder, each at its own time
+ */
+export const pushSubscriptions = pgTable("push_subscriptions", {
+    endpoint: text("endpoint").primaryKey(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    userId: text("user_id").notNull(),
+    time: text("time").notNull(), // HH:mm in the timezone below
+    timezone: text("timezone").notNull(),
+    nextAt: text("next_at").notNull(), // UTC, like the todo timestamps
+});
+
 export type DbTodo = typeof todos.$inferSelect;
 export type NewDbTodo = typeof todos.$inferInsert;

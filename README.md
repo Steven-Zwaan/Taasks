@@ -1,4 +1,4 @@
-# Todo App - Offline-First PWA
+# Taasks - Offline-First PWA
 
 A mobile-first, offline-capable PWA todo application built with Nuxt 4, inspired by Apple Calendar's list view. Features Auth0 authentication, IndexedDB persistence, and automatic sync.
 
@@ -48,6 +48,17 @@ cp .env.example .env
 3. Enable Google and Microsoft social connections
 4. Copy domain, client ID, and audience to `.env`
 
+### Daily Reminder
+
+A GitHub Actions schedule calls `/api/reminders/send` every 15 minutes, which sends the reminders that are due as push notifications. The setting stays hidden until this is configured:
+
+1. Create the table in `drizzle/0002_push_subscriptions.sql`
+2. Generate keys with `npx web-push generate-vapid-keys` and set them as `NUXT_PUBLIC_VAPID_PUBLIC_KEY` and `NUXT_VAPID_PRIVATE_KEY`
+3. Set a long random `NUXT_CRON_SECRET`, and the same value as the `CRON_SECRET` secret of the GitHub repository
+4. Redeploy
+
+GitHub turns schedules off after 60 days without a commit in the repository; turn it back on in the Actions tab.
+
 ### Development
 
 ```bash
@@ -64,7 +75,7 @@ npm run preview
 ## Project Structure
 
 ```
-todo_app/
+Taasks/
 ├── app/
 │   ├── assets/css/          # Tailwind styles
 │   ├── components/
@@ -98,7 +109,7 @@ todo_app/
 ├── shared/
 │   └── types/               # Shared TypeScript types
 └── public/
-    ├── pwa-*.svg            # PWA icons
+    ├── pwa-*.png            # PWA icons
     └── splash/              # iOS splash screens
 ```
 

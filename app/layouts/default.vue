@@ -1,5 +1,5 @@
 <template>
-  <div class="h-[100dvh] bg-surface flex flex-col desktop:flex-row overflow-hidden">
+  <div ref="app" :style="visibleArea" class="h-[100dvh] bg-surface flex flex-col desktop:flex-row overflow-hidden">
     <!-- Sync Status Banner -->
     <SyncStatusBanner />
 
@@ -12,7 +12,7 @@
     </div>
 
     <!-- On a phone the bulk actions take the place of the navigation -->
-    <MainNav v-if="isDesktop || !isSelecting" />
+    <MainNav v-if="isDesktop || !isSelecting" v-show="isDesktop || !isKeyboardOpen" />
 
     <!-- PWA Install Prompt -->
     <PwaInstallPrompt />
@@ -28,6 +28,8 @@ const { initialize, syncImmediate } = useOfflineSync()
 const { isAuthenticated } = useAuth()
 const { isSelecting } = useSelection()
 const isDesktop = useIsDesktop()
+const app = ref<HTMLElement>()
+const { isKeyboardOpen, visibleArea } = useKeyboard(app)
 
 onMounted(async () => {
   if (isAuthenticated.value) {

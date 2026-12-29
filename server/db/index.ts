@@ -21,5 +21,5 @@ function getDb() {
 export const db = getDb()
 
 // Re-export schema for convenience
-export { todos } from './schema'
+export { pushSubscriptions, todos } from './schema'
 export type { DbTodo, NewDbTodo } from './schema'

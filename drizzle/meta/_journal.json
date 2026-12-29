@@ -15,6 +15,13 @@
       "when": 1772729422139,
       "tag": "0001_mute_major_mapleleaf",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798542359365,
+      "tag": "0002_push_subscriptions",
+      "breakpoints": true
     }
   ]
 }

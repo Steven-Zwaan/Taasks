@@ -8,7 +8,10 @@
       <div v-if="showPrompt" class="modal-sheet animate-slide-up">
         <div class="p-6">
           <div class="flex items-center justify-between mb-4">
-            <h2 class="text-lg font-semibold">Install Todo App</h2>
+            <h2 class="flex items-center gap-3 text-lg font-semibold">
+              <img src="/pwa-192x192.png" alt="" class="w-10 h-10" />
+              Install Taasks
+            </h2>
             <button @click="dismiss" class="text-gray-400">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
