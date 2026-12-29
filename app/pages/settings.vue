@@ -67,18 +67,22 @@
       </div>
 
       <!-- Notifications Section -->
-      <div class="mt-6 px-4">
+      <div v-if="reminder.isConfigured" class="mt-6 px-4">
         <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Notifications</h2>
         <div class="bg-surface rounded-xl overflow-hidden border border-gray-200 divide-y divide-gray-200">
           <!-- Enable notifications -->
           <div class="flex items-center justify-between p-4">
             <div>
               <p class="font-medium">Daily Reminder</p>
-              <p class="text-sm text-gray-500">Get reminded of your todos</p>
+              <p class="text-sm text-gray-500">A notification when there are open todos for today</p>
             </div>
             <button
+              role="switch"
+              aria-label="Daily Reminder"
+              :aria-checked="notificationsEnabled"
+              :disabled="!isPushSupported || savingReminder"
               @click="toggleNotifications"
-              class="relative w-12 h-7 rounded-full transition-colors"
+              class="relative flex-shrink-0 w-12 h-7 rounded-full transition-colors disabled:opacity-50"
               :class="notificationsEnabled ? 'bg-green-500' : 'bg-gray-300'"
             >
               <span
@@ -92,15 +96,19 @@
           <div v-if="notificationsEnabled" class="flex items-center justify-between p-4">
             <div>
               <p class="font-medium">Reminder Time</p>
-              <p class="text-sm text-gray-500">When to receive the reminder</p>
+              <p class="text-sm text-gray-500">It can arrive a little later</p>
             </div>
             <input
-              v-model="reminderTime"
+              :value="reminderTime"
               type="time"
+              aria-label="Reminder Time"
+              :disabled="savingReminder"
               class="text-red-500 font-medium bg-transparent"
               @change="saveReminderTime"
             />
           </div>
+
+          <p v-if="reminderError" class="p-4 bg-red-50 text-sm text-red-800" role="alert">{{ reminderError }}</p>
 
           <!-- Push permission status -->
           <div v-if="!isPushSupported" class="p-4 bg-yellow-50">
@@ -208,6 +216,9 @@ const isAdmin = computed(() => user.value?.id === ADMIN_USER_ID)
 
 const notificationsEnabled = ref(false)
 const reminderTime = ref('09:00')
+const reminder = useReminder()
+const savingReminder = ref(false)
+const reminderError = ref('')
 
 const isPushSupported = computed(() => {
   if (typeof window === 'undefined') return false
@@ -225,27 +236,46 @@ onMounted(async () => {
   if (user.value?.id) {
     const settings = await db.settings.get(user.value.id)
     if (settings) {
-      notificationsEnabled.value = settings.dailyReminderEnabled
       reminderTime.value = settings.dailyReminderTime
+      // The browser can end a subscription, and older versions only saved the setting
+      notificationsEnabled.value = settings.dailyReminderEnabled && !!(await reminder.getSubscription())
     }
   }
 })
 
-async function toggleNotifications() {
-  if (!notificationsEnabled.value && isPushSupported.value) {
-    // Request permission
-    const permission = await Notification.requestPermission()
-    if (permission !== 'granted') {
-      return
-    }
+// Only remember what the server accepted, or the screen would promise a reminder that never comes
+async function saveReminder(change: () => Promise<void>, enabled: boolean, time: string) {
+  savingReminder.value = true
+  reminderError.value = ''
+  try {
+    await change()
+    notificationsEnabled.value = enabled
+    reminderTime.value = time
+    await saveSettings()
+  } catch (error) {
+    console.error('Reminder not saved:', error)
+    // Request errors are too technical to show
+    reminderError.value = error instanceof Error && error.name === 'Error'
+      ? error.message
+      : 'The reminder could not be saved. Check your connection and try again.'
+  } finally {
+    savingReminder.value = false
   }
-
-  notificationsEnabled.value = !notificationsEnabled.value
-  await saveSettings()
 }
 
-async function saveReminderTime() {
-  await saveSettings()
+function toggleNotifications() {
+  const time = reminderTime.value
+  return notificationsEnabled.value
+    ? saveReminder(reminder.turnOff, false, time)
+    : saveReminder(() => reminder.turnOn(time), true, time)
+}
+
+async function saveReminderTime(event: Event) {
+  const input = event.target as HTMLInputElement
+  const time = input.value
+  if (time) await saveReminder(() => reminder.changeTime(time), true, time)
+  // Back to the saved time if it was cleared or refused
+  input.value = reminderTime.value
 }
 
 async function saveSettings() {
@@ -287,6 +317,8 @@ async function handleLogout() {
   await updatePendingCount()
   if (pendingCount.value > 0 && !confirm(`${pendingCount.value} changes are not synced yet and will be lost. Sign out anyway?`)) return
 
+  // The next user of this device must not get these reminders
+  await reminder.turnOff()
   await clearLocalTodos()
   await logout()
 }

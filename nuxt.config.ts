@@ -26,8 +26,10 @@ export default defineNuxtConfig({
     '#shared': resolve(__dirname, './shared'),
   },
 
-  // Runtime config for Auth0
+  // Runtime config for Auth0 and the daily reminder
   runtimeConfig: {
+    vapidPrivateKey: process.env.NUXT_VAPID_PRIVATE_KEY || '',
+    cronSecret: process.env.NUXT_CRON_SECRET || '',
     auth0: {
       domain: process.env.NUXT_AUTH0_DOMAIN || '',
       clientId: process.env.NUXT_AUTH0_CLIENT_ID || '',
@@ -35,6 +37,7 @@ export default defineNuxtConfig({
       audience: process.env.NUXT_AUTH0_AUDIENCE || '',
     },
     public: {
+      vapidPublicKey: process.env.NUXT_PUBLIC_VAPID_PUBLIC_KEY || '',
       auth0: {
         domain: process.env.NUXT_PUBLIC_AUTH0_DOMAIN || '',
         clientId: process.env.NUXT_PUBLIC_AUTH0_CLIENT_ID || '',

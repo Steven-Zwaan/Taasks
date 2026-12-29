@@ -1,0 +1,28 @@
+name: Daily reminders
+
+on:
+  schedule:
+    # Not on the hour, GitHub is busiest and slowest then. More often keeps the database awake.
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: reminders
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send the reminders that are due
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "The CRON_SECRET secret is not set yet, nothing to do."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error --max-time 60 --retry 2 \
+            -X POST -H "Authorization: Bearer $CRON_SECRET" \
+            https://taasks.vercel.app/api/reminders/send

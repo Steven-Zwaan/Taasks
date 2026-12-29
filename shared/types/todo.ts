@@ -109,7 +109,20 @@ export interface AppSettings {
     dailyReminderTime: string;
     /** Last sync timestamp */
     lastSyncAt?: string;
-    /** Theme preference */
+}
+
+/**
+ * Request to remind a device every day
+ */
+export interface ReminderRequest {
+    subscription: {
+        endpoint: string;
+        keys: { p256dh: string; auth: string };
+    };
+    /** HH:mm on the clock of the timezone */
+    time: string;
+    /** IANA name, like Europe/Amsterdam */
+    timezone: string;
 }
 
 /**
