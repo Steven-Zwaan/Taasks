@@ -46,16 +46,18 @@ export default defineNuxtConfig({
   // App configuration with iOS PWA meta tags
   app: {
     head: {
-      title: 'Todo App',
+      title: 'Taasks',
       charset: 'utf-8',
       viewport: 'width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no',
       meta: [
-        { name: 'description', content: 'Offline-first Todo App with sync' },
+        { name: 'description', content: 'Offline-first todo app with sync' },
         { name: 'theme-color', content: '#ffffff' },
         // iOS PWA meta tags
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
-        { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
-        { name: 'apple-mobile-web-app-title', content: 'Todos' },
+        // Not black-translucent: recent iOS versions then leave a gap below the app.
+        // An iPhone reads this when the app is added to the home screen.
+        { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
+        { name: 'apple-mobile-web-app-title', content: 'Taasks' },
         // Prevent phone number detection
         { name: 'format-detection', content: 'telephone=no' },
         // PWA safe area
@@ -76,9 +78,9 @@ export default defineNuxtConfig({
   pwa: {
     registerType: 'prompt',
     manifest: {
-      name: 'Todo App',
-      short_name: 'Todos',
-      description: 'Offline-first Todo Application with sync',
+      name: 'Taasks',
+      short_name: 'Taasks',
+      description: 'Offline-first todo app with sync',
       theme_color: '#ffffff',
       background_color: '#ffffff',
       display: 'standalone',

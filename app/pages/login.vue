@@ -1,16 +1,9 @@
 <template>
   <div class="min-h-screen flex items-center justify-center bg-gray-50 px-6">
     <div class="w-full max-w-sm text-center">
-      <!-- App Icon -->
-      <div class="mb-8">
-        <div class="w-20 h-20 mx-auto bg-red-500 rounded-2xl flex items-center justify-center shadow-lg">
-          <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-          </svg>
-        </div>
-      </div>
+      <img src="/pwa-192x192.png" alt="" class="w-20 h-20 mx-auto mb-8" />
 
-      <h1 class="text-2xl font-bold text-gray-900 mb-2">Todo App</h1>
+      <h1 class="text-2xl font-bold text-gray-900 mb-2">Taasks</h1>
       <p class="text-gray-500 mb-8">Stay organized, anywhere.</p>
 
       <!-- Login buttons -->

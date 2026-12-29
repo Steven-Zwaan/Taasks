@@ -1,7 +1,10 @@
 <template>
   <!-- Tab bar on phones, sidebar on desktop -->
   <nav class="bottom-nav desktop:order-first desktop:w-56 desktop:flex-col desktop:items-stretch desktop:justify-start desktop:gap-1 desktop:border-t-0 desktop:border-r desktop:bg-gray-50 desktop:p-3">
-    <p class="hidden desktop:block px-3 pt-2 pb-4 text-lg font-bold">Todo App</p>
+    <p class="hidden desktop:flex items-center gap-2 px-3 pt-2 pb-4 text-lg font-bold">
+      <img src="/pwa-192x192.png" alt="" class="w-7 h-7" />
+      Taasks
+    </p>
 
     <NuxtLink
       v-for="link in links"

@@ -208,7 +208,7 @@ async function sendTestNotification() {
     const registration = await navigator.serviceWorker.getRegistration()
     if (!registration?.active) throw new Error('The service worker is not active yet. Reopen the app and try again.')
 
-    await registration.showNotification('Todo App Test', {
+    await registration.showNotification('Taasks test', {
       body: 'Notifications work on this device. ' + new Date().toLocaleTimeString(),
       icon: '/pwa-192x192.png',
       badge: '/badge-96x96.png',
