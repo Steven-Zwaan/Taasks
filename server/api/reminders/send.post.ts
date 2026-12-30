@@ -8,7 +8,7 @@ import {
 const hash = (text: string) => createHash("sha256").update(text).digest();
 
 /**
- * POST /api/reminders/send - Called by the GitHub schedule, see .github/workflows/reminders.yml
+ * POST /api/reminders/send - Called every hour by cron-job.org, see the README
  */
 export default defineEventHandler(async (event) => {
     const { cronSecret, vapidPrivateKey, public: config } = useRuntimeConfig();

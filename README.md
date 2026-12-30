@@ -50,14 +50,13 @@ cp .env.example .env
 
 ### Daily Reminder
 
-A GitHub Actions schedule calls `/api/reminders/send` every hour, which sends the reminders that are due as push notifications. The setting stays hidden until this is configured:
+A job at [cron-job.org](https://cron-job.org) calls `/api/reminders/send` every hour, which sends the reminders that are due as push notifications. The setting stays hidden until this is configured:
 
 1. Create the table in `drizzle/0002_push_subscriptions.sql`
 2. Generate keys with `npx web-push generate-vapid-keys` and set them as `NUXT_PUBLIC_VAPID_PUBLIC_KEY` and `NUXT_VAPID_PRIVATE_KEY`
-3. Set a long random `NUXT_CRON_SECRET`, and the same value as the `CRON_SECRET` secret of the GitHub repository
+3. Set a long random `NUXT_CRON_SECRET`
 4. Redeploy
-
-GitHub turns schedules off after 60 days without a commit in the repository; turn it back on in the Actions tab.
+5. Create the job: a `POST` at one minute past every hour, with the header `Authorization: Bearer <NUXT_CRON_SECRET>`. A call just before the hour finds nothing due yet
 
 ### Development
 
