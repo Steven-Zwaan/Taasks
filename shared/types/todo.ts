@@ -178,12 +178,12 @@ export const TODO_COLORS: Record<
  * Color hex values for inline styles
  */
 export const TODO_COLOR_HEX: Record<TodoColor, string> = {
-    red: "#CC5147",
-    orange: "#E58F4A",
-    yellow: "#D6AE45",
-    green: "#4FA37A",
-    blue: "#5592D6",
-    purple: "#7A58B0",
-    pink: "#E48ABA",
-    gray: "#7F8790",
+    red: "#CE2B2B",
+    orange: "#EA6A00",
+    yellow: "#D3A100",
+    green: "#0F9D6B",
+    blue: "#2478EA",
+    purple: "#7E3FC4",
+    pink: "#EC68B4",
+    gray: "#747C8A",
 };
