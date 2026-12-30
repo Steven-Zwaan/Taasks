@@ -1,7 +1,7 @@
 import type { ReminderRequest } from "#shared/types";
 import { db, pushSubscriptions } from "../../db";
 import { nextReminder } from "../../utils/nextReminder";
-import { forgetNext } from "../../utils/reminders";
+import { forgetDevice, forgetNext } from "../../utils/reminders";
 
 // The server sends requests to the endpoint, so only the push services of browsers are allowed
 const PUSH_SERVICES =
@@ -9,11 +9,11 @@ const PUSH_SERVICES =
 
 /**
  * POST /api/reminders - Remind this device every day, or change the time
- * Turning it off happens on the device: the push service then reports it as gone
+ * A device can get a new endpoint, then the earlier one is removed
  */
 export default defineEventHandler(async (event) => {
     const user = await requireAuth(event);
-    const { subscription, time, timezone } =
+    const { subscription, time, timezone, replaces } =
         (await readBody<ReminderRequest | undefined>(event)) ?? {};
     const { endpoint, keys } = subscription ?? {};
 
@@ -40,6 +40,7 @@ export default defineEventHandler(async (event) => {
         .insert(pushSubscriptions)
         .values(device)
         .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: device });
+    if (typeof replaces === "string" && replaces !== endpoint) await forgetDevice(user.sub, replaces);
     await forgetNext();
 
     return { nextAt: device.nextAt };

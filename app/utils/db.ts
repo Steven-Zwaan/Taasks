@@ -42,6 +42,17 @@ class TodoDatabase extends Dexie {
 export const db = new TodoDatabase()
 
 /**
+ * Change some settings of a user on this device, the others stay as they are
+ */
+export async function saveSettings(userId: string, changes: Partial<AppSettings>): Promise<void> {
+  // The transaction keeps the sync and the settings page from undoing each other
+  await db.transaction('rw', db.settings, async () => {
+    const saved = await db.settings.get(userId)
+    await db.settings.put({ dailyReminderEnabled: false, dailyReminderTime: '09:00', ...saved, ...changes, userId })
+  })
+}
+
+/**
  * Generate a UUID v4
  */
 export function generateId(): string {

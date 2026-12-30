@@ -107,6 +107,8 @@ export interface AppSettings {
     dailyReminderEnabled: boolean;
     /** Time for daily reminder (HH:mm format) */
     dailyReminderTime: string;
+    /** Address of this device at the server, to replace or remove it later */
+    reminderEndpoint?: string;
     /** Last sync timestamp */
     lastSyncAt?: string;
 }
@@ -123,6 +125,8 @@ export interface ReminderRequest {
     time: string;
     /** IANA name, like Europe/Amsterdam */
     timezone: string;
+    /** Earlier endpoint of this device */
+    replaces?: string;
 }
 
 /**

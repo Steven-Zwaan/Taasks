@@ -169,7 +169,7 @@
           <!-- Force sync -->
           <button
             @click="handleFullSync"
-            :disabled="syncState === 'syncing' || !isOnline"
+            :disabled="syncState === 'syncing'"
             class="w-full flex items-center justify-between p-4 text-left disabled:opacity-50"
           >
             <span class="text-red-500 font-medium">Force Full Sync</span>
@@ -212,7 +212,7 @@ definePageMeta({
 const { user, logout } = useAuth()
 const { clearLocalTodos } = useTodos()
 const theme = useTheme()
-const { syncState, pendingCount, lastSyncAt, isOnline, syncImmediate, updatePendingCount } = useOfflineSync()
+const { syncState, pendingCount, lastSyncAt, syncImmediate, updatePendingCount } = useOfflineSync()
 
 const isAdmin = computed(() => user.value?.id === ADMIN_USER_ID)
 
@@ -241,16 +241,19 @@ onMounted(async () => {
       // Earlier versions allowed any minute
       const time = `${settings.dailyReminderTime.slice(0, 2)}:00`
       reminderTime.value = time
-      // The browser can end a subscription, and older versions only saved the setting
-      notificationsEnabled.value = settings.dailyReminderEnabled && !!(await reminder.getSubscription())
-      if (notificationsEnabled.value && time !== settings.dailyReminderTime) {
-        await saveReminder(() => reminder.changeTime(time), true, time)
+      notificationsEnabled.value = settings.dailyReminderEnabled
+        && isPushSupported.value && Notification.permission === 'granted'
+      if (notificationsEnabled.value) {
+        await saveReminder(
+          () => time === settings.dailyReminderTime ? reminder.restore() : reminder.changeTime(time),
+          true,
+          time,
+        )
       }
     }
   }
 })
 
-// Only remember what the server accepted, or the screen would promise a reminder that never comes
 async function saveReminder(change: () => Promise<void>, enabled: boolean, time: string) {
   savingReminder.value = true
   reminderError.value = ''
@@ -258,7 +261,6 @@ async function saveReminder(change: () => Promise<void>, enabled: boolean, time:
     await change()
     notificationsEnabled.value = enabled
     reminderTime.value = time
-    await saveSettings()
   } catch (error) {
     console.error('Reminder not saved:', error)
     // Request errors are too technical to show
@@ -285,24 +287,6 @@ async function saveReminderTime(event: Event) {
   select.value = reminderTime.value
 }
 
-async function saveSettings() {
-  if (!user.value?.id) return
-
-  const existing = await db.settings.get(user.value.id)
-  const settings = {
-    userId: user.value.id,
-    dailyReminderEnabled: notificationsEnabled.value,
-    dailyReminderTime: reminderTime.value,
-    lastSyncAt: existing?.lastSyncAt,
-  }
-
-  if (existing) {
-    await db.settings.update(user.value.id, settings)
-  } else {
-    await db.settings.add(settings)
-  }
-}
-
 function formatLastSync(timestamp: string): string {
   const date = new Date(timestamp)
   const now = new Date()
@@ -325,7 +309,7 @@ async function handleLogout() {
   if (pendingCount.value > 0 && !confirm(`${pendingCount.value} changes are not synced yet and will be lost. Sign out anyway?`)) return
 
   // The next user of this device must not get these reminders
-  await reminder.turnOff()
+  await reminder.pause().catch(error => console.error('Reminder not stopped:', error))
   await clearLocalTodos()
   await logout()
 }

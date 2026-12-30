@@ -11,7 +11,7 @@ import { processRollover } from "~/utils/rollover";
  */
 export function useTodos() {
     const { user } = useAuth();
-    const { syncImmediate, isOnline } = useOfflineSync();
+    const { syncImmediate } = useOfflineSync();
     const userId = computed(() => user.value?.id ?? "");
 
     // Reactive state
@@ -178,9 +178,7 @@ export function useTodos() {
         );
 
         // Trigger immediate sync
-        if (isOnline.value) {
-            syncImmediate();
-        }
+        syncImmediate();
 
         return todos;
     }
@@ -242,9 +240,7 @@ export function useTodos() {
         );
 
         // Trigger immediate sync
-        if (isOnline.value) {
-            syncImmediate();
-        }
+        syncImmediate();
 
         return todos;
     }
@@ -284,9 +280,7 @@ export function useTodos() {
         });
 
         // Trigger immediate sync
-        if (isOnline.value) {
-            syncImmediate();
-        }
+        syncImmediate();
     }
 
     /**
@@ -342,9 +336,7 @@ export function useTodos() {
         });
 
         // Trigger immediate sync
-        if (isOnline.value) {
-            syncImmediate();
-        }
+        syncImmediate();
     }
 
     /**

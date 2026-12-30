@@ -39,6 +39,20 @@ export async function forgetNext(): Promise<void> {
 }
 
 /**
+ * Stop the reminders to a device of this user
+ */
+export async function forgetDevice(userId: string, endpoint: string): Promise<void> {
+    await db
+        .delete(pushSubscriptions)
+        .where(
+            and(
+                eq(pushSubscriptions.endpoint, endpoint),
+                eq(pushSubscriptions.userId, userId),
+            ),
+        );
+}
+
+/**
  * Send every reminder that is due, returns how many were sent
  */
 export async function sendDueReminders(vapid: {

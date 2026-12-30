@@ -5,7 +5,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // Skip on server
     if (import.meta.server) return;
 
-    const { isAuthenticated, isLoading } = useAuth();
+    const { isAuthenticated, isLoading, useSavedLogin } = useAuth();
 
     // Wait for auth to initialize
     if (isLoading.value) {
@@ -20,12 +20,16 @@ export default defineNuxtRouteMiddleware(async (to) => {
                 },
                 { immediate: true },
             );
-            // Safety timeout after 5 seconds
+            // On a bad network checking the login can take half a minute
             setTimeout(() => {
                 stop();
                 resolve();
-            }, 5000);
+            }, 3000);
         });
+        // While returning from the login page there is no saved login yet
+        if (isLoading.value && !window.location.search.includes("code=")) {
+            await useSavedLogin();
+        }
     }
 
     // Public routes that don't require auth

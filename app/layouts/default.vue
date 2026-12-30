@@ -26,6 +26,7 @@ import { today } from '~/utils/db'
 const { doRollover } = useTodos()
 const { initialize, syncImmediate } = useOfflineSync()
 const { isAuthenticated } = useAuth()
+const { restore } = useReminder()
 const { isSelecting } = useSelection()
 const isDesktop = useIsDesktop()
 const app = ref<HTMLElement>()
@@ -33,9 +34,11 @@ const { isKeyboardOpen, visibleArea } = useKeyboard(app)
 
 onMounted(async () => {
   if (isAuthenticated.value) {
-    // Sync first, or todos finished on another device would roll over
-    await initialize()
+    // Sync first, or todos finished on another device would roll over. A bad network can take
+    // very long, then today's list is more important
+    await Promise.race([initialize(), new Promise(resolve => setTimeout(resolve, 8000))])
     if (await doRollover()) syncImmediate()
+    await restore().catch(error => console.error('Reminder not renewed:', error))
   }
 })
 

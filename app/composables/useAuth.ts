@@ -1,8 +1,10 @@
-import { useAuth0 } from '@auth0/auth0-vue'
+import { useAuth0, type User as Auth0User } from '@auth0/auth0-vue'
 import type { User } from '#shared/types'
 
 // The session can no longer be renewed, so nothing syncs until signing in again
 const sessionExpired = ref(false)
+// Auth0 forgets the user when the session expires, but the todos on this device stay theirs
+const expiredUser = ref<Auth0User>()
 
 /**
  * Composable for authentication state and actions
@@ -10,15 +12,16 @@ const sessionExpired = ref(false)
 export function useAuth() {
   const auth0 = import.meta.client ? useAuth0() : null
 
-  const isAuthenticated = computed(() => auth0?.isAuthenticated.value ?? false)
+  const isAuthenticated = computed(() => !!auth0?.isAuthenticated.value || !!expiredUser.value)
   const isLoading = computed(() => auth0?.isLoading.value ?? true)
   const user = computed<User | null>(() => {
-    if (!auth0?.user.value) return null
+    const current = auth0?.user.value ?? expiredUser.value
+    if (!current) return null
     return {
-      id: auth0.user.value.sub ?? '',
-      email: auth0.user.value.email ?? '',
-      name: auth0.user.value.name ?? '',
-      picture: auth0.user.value.picture,
+      id: current.sub ?? '',
+      email: current.email ?? '',
+      name: current.name ?? '',
+      picture: current.picture,
     }
   })
 
@@ -63,6 +66,7 @@ export function useAuth() {
    */
   async function getAccessToken(): Promise<string | null> {
     if (!auth0 || !auth0.isAuthenticated.value) return null
+    const current = auth0.user.value
     try {
       const token = await auth0.getAccessTokenSilently()
       sessionExpired.value = false
@@ -70,17 +74,18 @@ export function useAuth() {
     } catch (error) {
       const reason = (error as { error?: string }).error ?? ''
       sessionExpired.value = ['login_required', 'invalid_grant', 'missing_refresh_token'].includes(reason)
+      if (sessionExpired.value) expiredUser.value = current
       console.error('Failed to get access token:', error)
       return null
     }
   }
 
   /**
-   * Check if token is valid and refresh if needed
+   * Go on with the login saved on this device, while Auth0 keeps checking it
    */
-  async function ensureValidToken(): Promise<boolean> {
-    const token = await getAccessToken()
-    return token !== null
+  async function useSavedLogin() {
+    // An extra scope makes this a separate check: the same one would wait for the running check
+    await auth0?.checkSession({ cacheMode: 'cache-only', authorizationParams: { scope: 'saved-login' } })
   }
 
   return {
@@ -92,6 +97,6 @@ export function useAuth() {
     loginWithPopup,
     logout,
     getAccessToken,
-    ensureValidToken,
+    useSavedLogin,
   }
 }
